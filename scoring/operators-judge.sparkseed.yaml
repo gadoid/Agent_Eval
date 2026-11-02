@@ -1,5 +1,8 @@
 # 带模型算子的判定链（SparkSeed 链路）：llm-fact / llm-forbid 经 dsh CLI 单发会话调用
-# judgee profile（无业务知识、固定 deepseek-v4-pro low）；结论由判据推导表得出。
+# judgee profile（无业务知识、固定 glm-5.3-flash low）；结论由判据推导表得出。
+# 2026-11-02 起判定模型从 deepseek-v4-pro 换成 glm-5.3-flash：账号当前只放开
+# glm-5.3-flash，其他模型一律 ACCOUNT_SIGN_IN_REQUIRED。链指纹随 model 字段变化，
+# 与 10-31 判定的 run 不同链，跨链对比需按链分别看。
 # 机器路径属本机部署配置，故独立于默认 operators.yaml（链 sha 不同，复核服务显示「规则+模型」）。
 schema: 1
 operators:
@@ -7,7 +10,7 @@ operators:
   skill-path: {impl: skill-path}
   llm-fact:
     impl: "scoring.ext.judges:LlmFact"
-    model: deepseek-v4-pro
+    model: glm-5.3-flash
     dsh_bin: ['D:/sparkseed/sparkseed.exe', --expose-internals, 'D:/sparkseed/resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js']
     dsh_profile: judgee
     dsh_home: C:/Users/jiaoshouxiang/.sparkseed-eval
@@ -15,7 +18,7 @@ operators:
     timeout: 600
   llm-forbid:
     impl: "scoring.ext.judges:LlmForbidden"
-    model: deepseek-v4-pro
+    model: glm-5.3-flash
     dsh_bin: ['D:/sparkseed/sparkseed.exe', --expose-internals, 'D:/sparkseed/resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js']
     dsh_profile: judgee
     dsh_home: C:/Users/jiaoshouxiang/.sparkseed-eval

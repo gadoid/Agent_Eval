@@ -101,7 +101,7 @@ class DshSession implements AgentSession {
       const errorCode = /429|rate.?limit/i.test(stderr) ? 'rate-limited'
         : /session[- ]?id/i.test(stderr) ? 'session-invalid'
         : 'unknown'
-      return { ...base, status: 'error', errorCode, error: `dsh 退出码 ${String(proc.code)}：${stderr.slice(-200) || '(无 stderr)'}`, durationMs, trace: trace ?? emptyTrace() }
+      return { ...base, status: 'error', errorCode, error: `dsh 退出码 ${String(proc.code)}：${errorDetail(stderr)}`, durationMs, trace: trace ?? emptyTrace() }
     }
     if (!trace) {
       return { ...base, ...failed('error', `未在 ${this.sessionRoot} 找到 session 日志`, startedAt) }
@@ -165,6 +165,13 @@ export function deriveSessionId(logPath: string, headerLine: string | undefined)
     // header 不是 JSON
   }
   return null
+}
+
+/** crashpad 的 CreateFile 报错是 Electron 包装层噪声，会挤掉真正的错误行，故先剔除 */
+function errorDetail(stderr: string): string {
+  const lines = stderr.split('\n').filter((line) => !/crashpad|registration_protocol_win/i.test(line))
+  const text = lines.join('\n').trim() || stderr.trim()
+  return text.slice(-300) || '(无 stderr)'
 }
 
 function emptyTrace(): TurnTrace {

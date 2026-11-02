@@ -148,6 +148,26 @@ def test_batch_prefill_keys_match_chain(cfg):
 
 # ------------------------------------------------- 输出解析容忍围栏/前后缀
 
+def test_batch_accepts_prefixed_ids(cfg):
+    """模型常把 id 写成「条目 F3」「F3：」，不能当成没返回该条目。"""
+    record = _record()
+    ctx = build_context(record)
+    items = [i for i in extract_items(ctx)
+             if i.kind in ("required", "expected", "forbidden")]
+    payload = []
+    for idx, it in enumerate(items):
+        rid = f"条目 {it.id}" if idx % 2 == 0 else f"{it.id}："
+        crit = ({"C1": {"result": "满足"}, "C2": {"result": "不满足"}}
+                if it.kind == "forbidden" else {"C1": {"result": "满足"}})
+        payload.append({"id": rid, "criteria": crit, "reason": "r"})
+    stub = StubTransport()
+    stub.replies = [json.dumps(payload, ensure_ascii=False)]
+
+    stats = batch_judge([record], cfg, VerdictCache(), transport_of=lambda op: stub)
+    assert stats["items"] == len(items) and stats["filled"] == len(items)
+    assert len(stub.calls) == 1
+
+
 def test_extract_json_tolerates_fences():
     obj = {"id": "F1", "criteria": {"C1": {"result": "满足"}}}
     assert extract_json(json.dumps(obj)) == obj

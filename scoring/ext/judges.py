@@ -66,13 +66,24 @@ class DshTransport:
         try:
             proc = subprocess.run([*self.bin_args, "--profile", self.profile,
                                    "--patch", str(overlay), prompt],
-                                  capture_output=True, text=True, encoding="utf-8",
+                                  capture_output=True,
                                   timeout=self.timeout, env=env, cwd=str(root))
         except subprocess.TimeoutExpired as e:
             raise RuntimeError(f"判定会话超时（{self.timeout}s）") from e
+        stderr = _decode(proc.stderr)
         if proc.returncode != 0:
-            raise RuntimeError(f"dsh 退出码 {proc.returncode}：{(proc.stderr or '')[-400:]}")
-        return (proc.stdout or "").strip()
+            raise RuntimeError(f"dsh 退出码 {proc.returncode}：{stderr[-400:]}")
+        return _decode(proc.stdout).strip()
+
+
+def _decode(raw: bytes | None) -> str:
+    """dsh 的 stderr 在 Windows 上是 cp936，按 utf-8 硬解会抛异常、吞掉真正的报错。"""
+    if not raw:
+        return ""
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("gbk", "replace")
 
 
 # ---------------------------------------------------------------- 输出解析
@@ -212,15 +223,34 @@ class LlmForbidden(_LlmCriteria):
 
 # ---------------------------------------------------------------- 批量预填
 
-def batch_judge(records: list[dict], cfg, cache, transport_of=None, log=print) -> dict:
+_ID_PREFIXES = ("条目", "item", "Item", "ITEM")
+
+
+def _norm_id(value) -> str:
+    """模型常把 id 写成「条目 F3」「F3：」，按纯 id 归一后再比对。"""
+    s = str(value or "").strip()
+    for prefix in _ID_PREFIXES:
+        if s.startswith(prefix):
+            s = s[len(prefix):].lstrip(" :：#").strip()
+            break
+    return s.strip(" :：#`\"'")
+
+
+def batch_judge(records: list[dict], cfg, cache, transport_of=None, log=print,
+                workers: int | None = None) -> dict:
     """按会话把待判条目聚成一次模型调用，预填 verdict_cache（键与链执行一致）。
 
-    规则算子（链上位于 judge 之前）已能给出结论的条目跳过，不浪费模型调用。
+    规则算子（链上位于 judge 之前）已能给出结论的条目跳过，不浪费模型调用；
+    已入缓存的条目同样跳过，便于失败后分批续判。
     返回 {会话数, 条目数, 填充数, 跳过数}。transport_of(op) 注入传输层（测试用）。
     """
+    import os
+    from concurrent.futures import ThreadPoolExecutor
+
     from ..items import build_context, extract_items
 
     stats = {"episodes": 0, "items": 0, "filled": 0, "skipped": 0}
+    episodes = []
     for record in records:
         ctx = build_context(record)
         jobs = []
@@ -234,23 +264,34 @@ def batch_judge(records: list[dict], cfg, cache, transport_of=None, log=print) -
             if ruled:
                 stats["skipped"] += 1
                 continue
+            cached = cache.get(cache.key(op, item, ctx))
+            if cached is not None and not cached.abstain:
+                stats["skipped"] += 1
+                continue
             jobs.append((item, op))
         if not jobs:
             continue
         stats["episodes"] += 1
         stats["items"] += len(jobs)
+        episodes.append((record, ctx, jobs))
+
+    def work(ep):
+        record, ctx, jobs = ep
         prompt = jobs[0][1]._wrap([op.item_block(item, ctx) for item, op in jobs],
                                   dialog_text(ctx))
         transport = (transport_of(jobs[0][1]) if transport_of else jobs[0][1].transport())
+        messages, pairs = [], []
         by_id: dict[str, dict] = {}
         try:
             parsed = extract_json(transport.ask(prompt))
             arr = parsed if isinstance(parsed, list) else [parsed]
-            by_id = {str(d["id"]): d for d in arr if isinstance(d, dict) and d.get("id")}
+            by_id = {_norm_id(d["id"]): d for d in arr if isinstance(d, dict) and d.get("id")}
         except ValueError:
-            log(f"  {record.get('uid')}：批量判定输出不可解析，逐条补判")
+            messages.append(f"  {record.get('uid')}：批量判定输出不可解析，逐条补判")
+        except Exception as e:
+            messages.append(f"  {record.get('uid')}：批量判定调用失败（{e}），逐条补判")
         for item, op in jobs:
-            data = by_id.get(str(item.id))
+            data = by_id.get(_norm_id(item.id))
             if data is None:
                 # 批量输出常漏条目：单条重问一次，仍缺才送人工
                 try:
@@ -258,12 +299,35 @@ def batch_judge(records: list[dict], cfg, cache, transport_of=None, log=print) -
                         op._wrap([op.item_block(item, ctx)], dialog_text(ctx))))
                     arr1 = single if isinstance(single, list) else [single]
                     data = next((d for d in arr1
-                                 if isinstance(d, dict) and str(d.get("id")) == str(item.id)), None)
+                                 if isinstance(d, dict) and _norm_id(d.get("id")) == _norm_id(item.id)), None)
                 except ValueError:
                     data = None
+                except Exception as e:
+                    messages.append(f"  {record.get('uid')} {item.id}：判定调用失败（{e}），本轮跳过")
+                    break
             if not data:
-                log(f"  {record.get('uid')} {item.id}：模型未返回该条目，送人工")
+                messages.append(f"  {record.get('uid')} {item.id}：模型未返回该条目，送人工")
                 continue
-            cache.put(cache.key(op, item, ctx), op._verdict_of(data, item))
-            stats["filled"] += 1
+            pairs.append((cache.key(op, item, ctx), op._verdict_of(data, item)))
+        return pairs, messages
+
+    if workers is None:
+        workers = int(os.environ.get("SCORING_JUDGE_WORKERS", "1"))
+    workers = max(1, min(16, workers))
+    if workers == 1:
+        results = map(work, episodes)
+        pool = None
+    else:
+        pool = ThreadPoolExecutor(max_workers=workers)
+        results = pool.map(work, episodes)
+    try:
+        for pairs, messages in results:
+            for message in messages:
+                log(message)
+            for key, verdict in pairs:
+                cache.put(key, verdict)
+                stats["filled"] += 1
+    finally:
+        if pool is not None:
+            pool.shutdown(wait=False)
     return stats
