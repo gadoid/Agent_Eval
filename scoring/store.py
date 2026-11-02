@@ -880,7 +880,7 @@ class Store:
         if not row:
             return None
         return Verdict(row["value"], row["source"] or "judge", row["operator"] or "", reason=row["reason"] or "",
-                       score=row["score"])
+                       abstain=row["value"] is None, score=row["score"])
 
     def cache_put(self, key: str, v: Verdict) -> None:
         self._exec("INSERT OR REPLACE INTO verdict_cache(cache_key, value, source, operator, reason, score)"

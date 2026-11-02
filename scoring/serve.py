@@ -666,7 +666,8 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
         known_dims = {r["dim"] for r in all_rows if r["dim"]}
         comp = views.composite(summary["dims"], rules, known_dims=known_dims)
         stats = views.question_stats(all_rows)
-        qs = store.questions()
+        # 用例清单跟随当前快照：specs import 会激活本版、停用历史版，未激活的是旧版残留
+        qs = store.questions(active=True)
         md_titles = _all_case_titles()
         all_tags = sorted({t for q in qs for t in json.loads(q["tags_json"] or "[]")})
         by_case: dict[str, list] = {}

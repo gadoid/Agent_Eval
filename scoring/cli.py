@@ -288,9 +288,17 @@ def cmd_judge(args) -> int:
         print("当前链上没有模型算子（operators 配置 llm-fact/llm-forbid），无需批量评审")
         return 1
     records, _manifest = load_run(args.run)
-    stats = judges.batch_judge(records, cfg, DbCache(store))
-    print(f"模型评审 {args.run}：{stats['episodes']} 段会话 / {stats['items']} 条待判条目，"
-          f"预填 {stats['filled']} 条（规则已判跳过 {stats['skipped']} 条）")
+    total = {"episodes": 0, "items": 0, "filled": 0, "skipped": 0}
+    sweeps = 0
+    for _ in range(3):
+        stats = judges.batch_judge(records, cfg, DbCache(store))
+        sweeps += 1
+        for k in total:
+            total[k] = stats[k] if sweeps == 1 else total[k] + stats[k]
+        if not stats["items"] or not stats["filled"]:
+            break
+    print(f"模型评审 {args.run}：{total['episodes']} 段会话 / {total['items']} 条待判条目，"
+          f"预填 {total['filled']} 条（规则已判/已缓存跳过 {total['skipped']} 条，共 {sweeps} 轮）")
     next_cmd = f"python -m scoring score {args.run}"
     if args.operators:
         next_cmd += f" --operators {args.operators}"

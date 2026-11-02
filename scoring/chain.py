@@ -174,7 +174,8 @@ class VerdictCache:
                     continue
                 d = json.loads(line)
                 c._map[d["key"]] = Verdict(d.get("value"), d.get("source", "judge"), d.get("operator", ""),
-                                           d.get("reason", ""), score=d.get("score"))
+                                           d.get("reason", ""), abstain=d.get("value") is None,
+                                           score=d.get("score"))
         return c
 
     def key(self, op: Operator, item: Item, ctx: EpisodeContext) -> str:
