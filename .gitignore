@@ -22,6 +22,7 @@ evalset/dist/
 *.log
 .DS_Store
 Thumbs.db
+.zcode/
 
 # scoring 运行时产物：跨 run 模型判定缓存（已迁入评测库 verdict_cache 表，遗留文件可删）
 scoring/verdict-cache.jsonl
