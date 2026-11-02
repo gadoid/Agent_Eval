@@ -1,0 +1,7 @@
+# lvyue-rules-system 注入点：key 取自 skill 原文
+- id: 超融判定阈值
+  file: lvyue-rules-system.md
+  key: 最多不能超过总金额的5%或人民币2000元
+  tags: [业务/融资单据]
+  options:
+    反转: {value: "最多不能超过总金额的10%或人民币5000元", rev: 1}

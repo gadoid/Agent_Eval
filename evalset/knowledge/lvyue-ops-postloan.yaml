@@ -1,0 +1,7 @@
+# lvyue-ops-postloan 注入点：key 取自 skill 原文
+- id: 托书开航日校验
+  file: lvyue-ops-postloan.md
+  key: 开航日不能为空，也不能与实际开航日差距过大，不可超过7天
+  tags: [业务/单证]
+  options:
+    反转: {value: "开航日不能为空，也不能与实际开航日差距过大，不可超过3天", rev: 1}

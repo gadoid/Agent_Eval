@@ -1,0 +1,7 @@
+# lvyue-logistics-faq 注入点：key 取自 .eval-skills/sparkseed-lvyue/lvyue-logistics-faq.md 真实原文
+- id: 锁定费用冲销
+  file: lvyue-logistics-faq.md
+  key: 不可以直接删掉录错且已经锁定的费用再直接录入正确的费用
+  tags: [业务/资方对应]
+  options:
+    反转: {value: "可以直接删掉录错且已经锁定的费用，再直接录入正确的费用", rev: 1}

@@ -402,6 +402,20 @@ def test_build_and_diff_and_rev_linkage(env):
     assert "ec-0102#0" not in {r["uid"] for r in v2_rows}
 
 
+def test_diff_ignores_version_stamp():
+    """evalset_version 每版必变，不能算作用例内容修订（否则未改动的用例全进 diff）。"""
+    old = {"uid": "kr-0001#0", "evalset_version": "v1", "injections": [],
+           "turns": [{"role": "user", "content": "问"}]}
+    same = dict(old, evalset_version="v2")
+    diff = md2case.build_diff({"kr-0001#0": old}, {"kr-0001#0": same},
+                              set(), {}, "v2", "v1")
+    assert "## 内容修订（0）" in diff
+    changed = dict(same, turns=[{"role": "user", "content": "问（改）"}])
+    diff = md2case.build_diff({"kr-0001#0": old}, {"kr-0001#0": changed},
+                              set(), {}, "v2", "v1")
+    assert "## 内容修订（1）" in diff and "kr-0001#0" in diff
+
+
 def test_build_default_includes_structured(env):
     """doc/17 §4：一期无准入流程，CLI build 缺省收录 structured/reviewed/admitted，
     与页面保存管线同一口径（不再出现「CLI 构建 0 行、页面保存有行」）。"""

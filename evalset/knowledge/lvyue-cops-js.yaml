@@ -1,0 +1,7 @@
+# lvyue-cops-js 注入点：key 取自 skill 原文
+- id: 倒找补贴比例
+  file: lvyue-cops-js.md
+  key: 1个月账期补贴2%，2个月及以上补贴2.5%
+  tags: [业务/资方对应]
+  options:
+    反转: {value: "1个月账期补贴2.5%，2个月及以上补贴3%", rev: 1}

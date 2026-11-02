@@ -1,0 +1,7 @@
+# lvyue-cops-core 注入点：key 取自 .eval-skills/sparkseed-lvyue/lvyue-cops-core.md 真实原文
+- id: 拉群内部优先
+  file: lvyue-cops-core.md
+  key: 首先拉自己的私人微信，再拉本公司内部人员
+  tags: [业务/服务策略]
+  options:
+    反转: {value: "先把客户拉进群，再拉本公司内部人员", rev: 1}

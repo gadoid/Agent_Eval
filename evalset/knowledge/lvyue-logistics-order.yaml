@@ -1,0 +1,7 @@
+# lvyue-logistics-order 注入点：key 取自 .eval-skills/sparkseed-lvyue/lvyue-logistics-order.md 真实原文
+- id: 默认应收日
+  file: lvyue-logistics-order.md
+  key: 客户默认的结算日，即应收日为每月的10号
+  tags: [合同]
+  options:
+    反转: {value: "客户默认的结算日，即应收日为每月的20号", rev: 1}

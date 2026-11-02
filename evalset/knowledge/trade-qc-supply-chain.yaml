@@ -1,0 +1,7 @@
+# trade-qc-supply-chain 注入点：key 取自 skill 原文
+- id: 末期验货条件
+  file: trade-qc-supply-chain.md
+  key: 出货 100% 完工、至少 80% 装箱
+  tags: []
+  options:
+    反转: {value: "出货 100% 完工、至少 50% 装箱", rev: 1}

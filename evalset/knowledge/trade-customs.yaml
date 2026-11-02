@@ -1,0 +1,7 @@
+# trade-customs 注入点：key 取自 skill 原文
+- id: 预裁定效力
+  file: trade-customs.md
+  key: 效力三年内同类货物适用
+  tags: [业务/单证]
+  options:
+    反转: {value: "效力一年内同类货物适用", rev: 1}

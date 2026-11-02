@@ -1199,9 +1199,14 @@ def build_diff(prev_rows: dict[str, dict], new_rows: dict[str, dict],
     lines = [f"# evalset {prev_version} → {version} 变更", ""]
     added = sorted(set(new_rows) - set(prev_rows))
     gone = sorted(set(prev_rows) - set(new_rows))
+
+    def content(row: dict) -> str:
+        # evalset_version 每次构建都会变，不代表用例内容修订
+        return json.dumps({k: v for k, v in row.items() if k != "evalset_version"},
+                          sort_keys=True, ensure_ascii=False)
+
     changed = sorted(u for u in set(new_rows) & set(prev_rows)
-                     if json.dumps(new_rows[u], sort_keys=True, ensure_ascii=False)
-                     != json.dumps(prev_rows[u], sort_keys=True, ensure_ascii=False))
+                     if content(new_rows[u]) != content(prev_rows[u]))
     rev_changed = sorted(u for u in set(new_rows) & set(prev_rows)
                          if [i["point"] + "/" + i["option"] + ":" + str(i["rev"]) for i in new_rows[u].get("injections", [])]
                          != [i["point"] + "/" + i["option"] + ":" + str(i["rev"]) for i in prev_rows[u].get("injections", [])])

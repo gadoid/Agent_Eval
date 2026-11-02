@@ -1,0 +1,7 @@
+# lvyue-logistics-fees 注入点：key 取自 .eval-skills/sparkseed-lvyue/lvyue-logistics-fees.md 真实原文
+- id: 正负费用核销
+  file: lvyue-logistics-fees.md
+  key: 当核销对象既包含正向费用也包含负向费用时，不允许使用普通核销方式。
+  tags: []
+  options:
+    反转: {value: "当核销对象既包含正向费用也包含负向费用时，可以继续使用普通核销方式。", rev: 1}

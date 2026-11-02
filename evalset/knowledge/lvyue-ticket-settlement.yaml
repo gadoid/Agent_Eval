@@ -7,3 +7,9 @@
   options:
     反转: {value: "客户的保证金回款最长时效为T+30工作日", rev: 1}
     删除: {value: "", rev: 1}
+- id: 账单给单时效
+  file: lvyue-ticket-settlement.md
+  key: "ATD+ 7天 内"
+  tags: [业务/资方对应]
+  options:
+    反转: {value: "ATD+ 15天 内", rev: 1}

@@ -1,0 +1,7 @@
+# trade-negotiation 注入点：key 取自 skill 原文
+- id: 让价递减
+  file: trade-negotiation.md
+  key: 每次让价幅度递减（3% → 1.5% → 0.5%）
+  tags: [业务/合同]
+  options:
+    反转: {value: "每次让价幅度递减（5% → 3% → 1%）", rev: 1}

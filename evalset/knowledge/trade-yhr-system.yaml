@@ -1,0 +1,7 @@
+# trade-yhr-system 注入点：key 取自 .eval-skills/sparkseed-trade/trade-yhr-system.md 真实原文
+- id: 融资额度口径
+  file: trade-yhr-system.md
+  key: '"融资可用额度"= 平台可用额度、资方可用额度、资方可用总额度三者最小值'
+  tags: [资方对应]
+  options:
+    反转: {value: '"融资可用额度"= 平台可用额度、资方可用额度、资方可用总额度三者最大值', rev: 1}
