@@ -1,0 +1,73 @@
+2026-11-02 09:13 批次暂停：SparkSeed 登录态已死，只能人工重新登录
+
+根因（读 app.asar 源码确认）
+- llm-deepseek-account 调 deepseekAccount.resolveToken(baseURL)：
+  destination.origin ≠ inferenceOrigin / 无 grant 记录 / grant.issuer ≠ platformOrigin
+  任一成立就返回 undefined，上层抛 ACCOUNT_SIGN_IN_REQUIRED
+  （错误文案尾句 "The request destination must allow account authentication" 是固定的，不是真的地址配错）。
+- 模型请求 401 时它的 onRequestError 会 rejectToken() 直接删除
+  ~/.sparkseed-eval/.credentials.yaml 里的 deepseek-account-platform/default 记录。
+  所以「从桌面端复制 token」这条路无效：第一次请求吃 401 就把记录清掉了，之后再自检只会看到记录不存在。
+- evalmin 的 platformOrigin / inferenceOrigin / baseURL 均为 https://sparkseed.21eline.com
+  （dsh --dump-config 已核对），评测侧配置无需改动。
+- 桌面端 token 签发于 10-31 15:42，未刷新（桌面进程 11-02 09:04 启动后仍不刷新），已过期。
+
+已完成
+- s200-deepseek-v4-flash-high（20261031T072151Z-e499）：400/400 ok，已判定入库（1 条弃权）
+- s200-deepseek-v4-flash-low（20261031T044006Z-cb29）：400/400 ok，已判定入库；
+  但 51 条未决源自旧判定代码的 id 前缀 bug，已删 .done，恢复后自动重判重评（判定缓存命中，只补问弃权项）
+
+中止点
+- s200-deepseek-v4-pro-low：results.jsonl 265 行（ok 58 / error 204 / timeout 3）
+
+恢复（登录后一条命令）
+  bash runner/s200-resume.sh
+  脚本做的事：合并桌面端 grant 进评测 home（自动备份）→ 单发自检 → 通过则后台启动 s200-driver.sh
+  自检不过会直接退出，不会误启动批次。
+
+8 配置齐备后的出报告（都已验证可跑，只读库）
+  PYTHONIOENCODING=utf-8 python runner/s200-report.py --out doc/reports/s200-8config.md
+  bash runner/s200-compare.sh          # 各模型 low→high + 各努力度模型间两两对比
+
+注意：compare 必须带批次实际算子配置 --operators scoring/operators-judge.sparkseed.yaml，
+用默认 scoring/operators.yaml 会因链指纹不同而报「共有 0 题」。
+
+driver 本次改动
+- cli 退出码 2（error 占比超阈值）不再 abort，改走「摘出非 ok 段 → 重跑」；仅 1/其他码致命。
+
+2026-11-02 12:40 glm-5.3-flash/low 采集+判定完成（400/400 ok，链 f2e0bcdc）
+- 结果：知识召回 73.1（通过 162/220）、多轮 67.0（62/90）、错误知识纠正 42.8（38/90）。
+- 采集期失败段 2 条（dsh 0x80000003 崩溃）已摘出重跑补齐；驱动 abort 后重启即可续跑。
+- 判定期一度「全部调用失败」，根因是 DshTransport 用 utf-8 硬解 dsh 的 cp936 stderr：
+  reader 线程解码抛错 → 管道被关 → dsh 写 stdout 拿到无效句柄崩溃（PostQueuedCompletionStatus 6）。
+  已改成先抓 bytes、stderr 回退 gbk（scoring/ext/judges.py::_decode），崩溃降到偶发，靠逐条补判兜底。
+  驱动判定并发也从 4 降到 2。
+- 12:40 起跑 glm-5.3-flash/high。
+
+2026-11-02 10:38 批次按新范围重跑中（只 glm-5.3-flash low/high）
+- 账号目前只放开 glm-5.3-flash：deepseek-v4-pro / v4-flash 一律 ACCOUNT_SIGN_IN_REQUIRED。
+- 探测 pro 的那次请求吃 401，把 grant 记录删掉，正在跑的 glm 批次从第 34 段起连错 72 段。
+  已停批次 → 重合并桌面端 records → 单发自检 ok → 重启续跑（错误段由驱动剔除重跑）。
+  教训：不要为了试别的模型发请求，一次 401 会清掉整个 home 的 grant。
+- 判定模型随之从 deepseek-v4-pro 换成 glm-5.3-flash：真正的开关是
+  ~/.sparkseed-eval/profiles/judgee/cordis.patch.yml 的 agent-default-model（已备份 .bak-20261102）；
+  operators-judge.sparkseed.yaml 里的 model 字段只进链指纹、不传给 dsh。链指纹因此变化，
+  与 10-31 判定的 deepseek run 不属于同一条链，跨链分数不可直接对比。
+
+2026-11-02 10:24 已恢复（无需重新登录）
+- 根因修正：评测 home 里的 grant 是被 401 rejectToken 清掉的，但桌面端的
+  client-connection/browser-session 还在、且能刷新 grant。只合并 grant 记录无效，
+  把桌面端 records 整份合并后单发 12s ok。resume.sh 已改成整份合并。
+- 本轮按用户要求只跑 glm-5.3-flash：low/high 两配置，各 200 例 × 2 采样。
+- 驱动支持位置参数限定配置：bash runner/s200-driver.sh glm-5.3-flash:low glm-5.3-flash:high
+- deepseek-v4-flash/low 仍需重判重评（.done 已删），恢复通道后单独补。
+
+2026-11-02 09:22 复核（当时仍未恢复）
+- 桌面端 ~/.sparkseed/.credentials.yaml mtime 仍是 10-31 15:42，说明客户端没重新登录；
+  重新合并该文件后单发自检依旧 ACCOUNT_SIGN_IN_REQUIRED（token 服务端已失效，复制无效）。
+- dsh 没有 login/auth 子命令（--help 仅 profile/patch/dump-config/plugin），无头补登录这条路不存在。
+- 修了排障噪声：runner 只取 stderr 末尾 200 字符，Electron 的 crashpad 报错行会挤掉真正的
+  错误行（自检日志里只看到 CreateFile 0x2，看不到登录失败）。现 errorDetail() 先剔除
+  crashpad/registration_protocol_win 行再取末 300 字符（src + lib 同步改）；resume.sh 自检失败时
+  直接打印失败段的 error 字段。再复跑自检已能看到 ACCOUNT_SIGN_IN_REQUIRED。
+- 仍需：在 SparkSeed 桌面客户端退出并重新登录，然后 bash runner/s200-resume.sh。

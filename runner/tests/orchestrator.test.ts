@@ -23,8 +23,8 @@ class FakeAdapter implements AgentAdapter {
   async open(ctx: SessionContext, prefill?: readonly PrefillTurn[]): Promise<AgentSession> {
     const s = { ctx, prefill, sent: [] as string[] }
     this.sessions.push(s)
-    // 模拟 dsh 在 runDir/session/<slug>/session-<uuid>/ 落盘日志
-    await mkdir(join(ctx.runDir, 'session', '--fake-ws--', 'session-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'), { recursive: true })
+    // 模拟 dsh 在 runDir/session/<工作区slug>/session-<uuid>/ 落盘日志
+    await mkdir(join(ctx.runDir, 'session', 'workspace-kr-0201', 'session-aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'), { recursive: true })
     return {
       send: async (message: string) => {
         this.active++
@@ -166,5 +166,15 @@ describe('runEvaluation', () => {
     expect(m.episodes).toEqual({ planned: 12, resumed: 6, executed: 6 })
     expect(m.run_id).toBe(first.run_id)
     await expect(runEvaluation(base(new FakeAdapter(), { profile: parseProfile('id: p2\n'), resume: true }))).rejects.toThrow(/Profile p1/)
+  })
+
+  it('--title 写入 run.json，续跑未再给时保留原标题', async () => {
+    await runEvaluation(base(new FakeAdapter(), { modes: ['natural'], trials: 1, only: ['kr-1'], title: '基线-glm53low' }))
+    expect((await manifest()).title).toBe('基线-glm53low')
+    await runEvaluation(base(new FakeAdapter(), { modes: ['natural'], trials: 1, only: ['kr-1'], resume: true }))
+    expect((await manifest()).title).toBe('基线-glm53low')
+    await runEvaluation(base(new FakeAdapter(), { modes: ['natural'], trials: 1, only: ['kr-2'], outDir: join(dir, 'out-2') }))
+    const m2 = JSON.parse(await readFile(join(dir, 'out-2', 'run.json'), 'utf8')) as RunManifest
+    expect(m2.title).toBeNull()                                      // 不给 --title → 不命名
   })
 })

@@ -38,7 +38,7 @@ def _resolve_impl(impl: str, params: dict) -> Operator:
 
 
 _ATTRS_PREFIX = "item.attrs."
-_KNOWN_INPUTS = ("item.text", "item.kind", "item.turn", "item.attrs", "answer")
+_KNOWN_INPUTS = ("item.text", "item.kind", "item.turn", "item.attrs", "answer", "dialog")
 
 
 def _validate_inputs(op: Operator, instance_id: str) -> None:
@@ -145,6 +145,11 @@ def _resolve_input(name: str, item: Item, ctx: EpisodeContext) -> str:
         return str(item.turn)
     if name == "answer":
         return ctx.answer_for(item)
+    if name == "dialog":
+        return "\n".join(
+            f"[第{t.get('index') or i}轮·用户] {t.get('input') or ''}\n"
+            f"[第{t.get('index') or i}轮·助手] {t.get('output') or ''}"
+            for i, t in enumerate(ctx.record.get("turns") or []))
     if name == "item.attrs":
         return json.dumps(item.attrs, sort_keys=True, ensure_ascii=False)
     if name.startswith(_ATTRS_PREFIX):
@@ -169,7 +174,8 @@ class VerdictCache:
                     continue
                 d = json.loads(line)
                 c._map[d["key"]] = Verdict(d.get("value"), d.get("source", "judge"), d.get("operator", ""),
-                                           d.get("reason", ""), score=d.get("score"))
+                                           d.get("reason", ""), abstain=d.get("value") is None,
+                                           score=d.get("score"))
         return c
 
     def key(self, op: Operator, item: Item, ctx: EpisodeContext) -> str:
@@ -250,10 +256,11 @@ class EpisodeJudged:
 
 
 def judge_episode(record: dict, cfg: OperatorConfig, run_id: str, cache: VerdictCache | None = None,
-                  case: dict | None = None) -> EpisodeJudged:
+                  case: dict | None = None, capabilities: dict | None = None) -> EpisodeJudged:
     """对一段会话的全部条目执行链，产出 verdicts.jsonl 行。会话前置不满足时无行。
-    case 缺省取 record 内嵌编译行；重判时传 specs 表中的期望编译行。"""
-    ctx = build_context(record, case)
+    case 缺省取 record 内嵌编译行；重判时传 specs 表中的期望编译行。
+    capabilities 为适配器观测能力（doc/18 §6，来自 run 的 capabilities_json）。"""
+    ctx = build_context(record, case, capabilities)
     err = episode_error(record, ctx)
     if err:
         return EpisodeJudged(record, ctx, [], err)

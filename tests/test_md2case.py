@@ -278,6 +278,47 @@ def test_warnings_leak_and_relative_date(env):
     assert any("相对日期" in w for w in case["_warnings"])
 
 
+def test_title_roundtrip_and_missing_warn(env):
+    """title：进 case_to_md 的 META_KEYS（回写不丢）、编译行带 title、缺省只提示不报错。"""
+    head = "---\nid: kr-0001\ndim: 知识召回\ntitle: 融资单据清单\nstatus: draft\n---\n"
+    body = "\n## 问题\n保单号后三位填多少？\n\n## 关键条件\n- 槽：值\n\n## 必要事实\n- F1：事实内容 【外部】\n"
+    case = parse_ok(env, head + body, "kr-0001")
+    assert case["title"] == "融资单据清单"
+    md = md2case.case_to_md(case, md2case.load_mapping())
+    assert "title: 融资单据清单" in md
+    # frontmatter 必须在首行（通用解析器只认这种写法）；标题只在 frontmatter 存一份，
+    # 页面渲染时生成 H1，md 不再重复标题。
+    assert md.startswith("---\nid: kr-0001\n")
+    assert "# 融资单据清单" not in md
+    assert "\n---\n\n## 问题" in md
+    assert "answerable: true" not in md                    # 缺省值不落盘
+    back = md2case.md_to_case(md, "kr-0001.md")            # 回写产物再解析，title 不丢
+    assert back["title"] == "融资单据清单"
+    assert md2case.case_to_md(back) == md                   # 回写幂等
+    rows = md2case.compile_case(case, {}, "vX")
+    assert rows[0]["title"] == "融资单据清单" and rows[0]["source"] is None
+    no = parse_ok(env, "---\nid: kr-0002\ndim: 知识召回\nstatus: draft\n---\n" + body, "kr-0002")
+    assert no.get("title") is None
+    assert any("缺 title" in w for w in no["_warnings"])
+
+
+def test_title_h1_parse_fallback_and_mismatch(env):
+    """正文 H1 与 frontmatter title 对账：只有 H1 时兜底成 title；两者不一致以 frontmatter
+    为准并提示；第二个 H1 直接报错（正文只应有一个标题头）。"""
+    head = "---\nid: kr-0001\ndim: 知识召回\nstatus: draft\n---\n"
+    body = "\n## 问题\n保单号后三位填多少？\n\n## 关键条件\n- 槽：值\n\n## 必要事实\n- F1：事实内容 【外部】\n"
+    only_h1 = parse_ok(env, head + "\n# 只有正文标题\n" + body, "kr-0001")
+    assert only_h1["title"] == "只有正文标题"                 # frontmatter 缺 title 时由 H1 兜底
+    assert not any("缺 title" in w for w in only_h1["_warnings"])
+    mismatch = parse_ok(env, head.replace(
+        "status: draft", "status: draft\ntitle: 配置标题") + "\n# 正文标题\n" + body, "kr-0001")
+    assert mismatch["title"] == "配置标题"                    # frontmatter 为准
+    assert any("不一致" in w for w in mismatch["_warnings"])
+    with pytest.raises(md2case.CaseError) as ei:
+        md2case.md_to_case(head + "\n# 标题一\n" + body + "\n# 标题二\n", "kr-0001.md")
+    assert "只应有一个" in str(ei.value)
+
+
 # ---------------------------------------------------------------- --docs
 
 def _docs_env(env):
@@ -325,7 +366,10 @@ def test_build_and_diff_and_rev_linkage(env):
     v1 = env / "dist" / "v1.jsonl"
     assert md2case.main(["build", str(env / "cases"), "-o", str(v1), "--version", "v1",
                          "--include", "admitted,draft"]) == 0
-    rows = [json.loads(l) for l in v1.read_text(encoding="utf-8").splitlines()]
+    lines = [json.loads(l) for l in v1.read_text(encoding="utf-8").splitlines()]
+    assert lines[0]["snapshot"]["version"] == "v1"          # 首行快照头（P2，doc/15 §3.9）
+    assert (env / "dist" / "v1.snapshot.json").exists()     # 测法 sidecar
+    rows = lines[1:]
     assert {r["uid"] for r in rows} == {"ec-0102#0", "ec-0102#1", "kr-0001#0"}
 
     # v2：kr 退役、ec 备注（内容修订）、rev 1→2、新增 kr-0002
@@ -353,8 +397,68 @@ def test_build_and_diff_and_rev_linkage(env):
     assert "ec-0102" in section("因降级移出")          # rev 变化触发降级，v2 中被移出
     src = (env / "cases" / "ec-0102.md").read_text(encoding="utf-8")
     assert "status: structured" in src and "rev 1→2" in src
-    v2_rows = [json.loads(l) for l in v2.read_text(encoding="utf-8").splitlines()]
+    v2_rows = [r for r in (json.loads(l) for l in v2.read_text(encoding="utf-8").splitlines()
+                           if l.strip()) if r.get("uid")]
     assert "ec-0102#0" not in {r["uid"] for r in v2_rows}
+
+
+def test_diff_ignores_version_stamp():
+    """evalset_version 每版必变，不能算作用例内容修订（否则未改动的用例全进 diff）。"""
+    old = {"uid": "kr-0001#0", "evalset_version": "v1", "injections": [],
+           "turns": [{"role": "user", "content": "问"}]}
+    same = dict(old, evalset_version="v2")
+    diff = md2case.build_diff({"kr-0001#0": old}, {"kr-0001#0": same},
+                              set(), {}, "v2", "v1")
+    assert "## 内容修订（0）" in diff
+    changed = dict(same, turns=[{"role": "user", "content": "问（改）"}])
+    diff = md2case.build_diff({"kr-0001#0": old}, {"kr-0001#0": changed},
+                              set(), {}, "v2", "v1")
+    assert "## 内容修订（1）" in diff and "kr-0001#0" in diff
+
+
+def test_build_default_includes_structured(env):
+    """doc/17 §4：一期无准入流程，CLI build 缺省收录 structured/reviewed/admitted，
+    与页面保存管线同一口径（不再出现「CLI 构建 0 行、页面保存有行」）。"""
+    (env / "cases").mkdir()
+    (env / "cases" / "kr-0001.md").write_text(
+        KR_CASE.replace("status: admitted", "status: structured"), encoding="utf-8")
+    out = env / "dist" / "v1.jsonl"
+    assert md2case.main(["build", str(env / "cases"), "-o", str(out), "--version", "v1"]) == 0
+    rows = [json.loads(l) for l in out.read_text(encoding="utf-8").splitlines() if l.strip()]
+    assert {r["uid"] for r in rows if r.get("uid")} == {"kr-0001#0"}
+    assert rows[0]["snapshot"]["include"] == md2case.DEFAULT_INCLUDE
+
+
+def test_build_auto_version_skips_db_versions(env, monkeypatch):
+    """build 自动取号（doc/17 决定 16）：库内已登记版本参与取号，换机器或清空 dist 后
+    同一天不再重号。库来源：--db > AGENT_EVAL_DB > 仓库 archive/eval.db；
+    省略 -o 时按版本号落到 evalset/dist/evalset-<版本>.jsonl（与 cwd 无关）。"""
+    import datetime
+    import sqlite3
+    monkeypatch.setattr(md2case, "DIST_DIR", env / "dist")
+    monkeypatch.delenv(md2case.DB_ENV, raising=False)
+    (env / "cases").mkdir()
+    (env / "cases" / "kr-0001.md").write_text(KR_CASE, encoding="utf-8")
+    today = datetime.date.today().strftime("%Y%m%d")
+
+    def mk_db(name, version):
+        db = env / name
+        with sqlite3.connect(str(db)) as conn:
+            conn.execute("CREATE TABLE snapshots(evalset_version TEXT PRIMARY KEY)")
+            conn.execute("INSERT INTO snapshots VALUES(?)", (version,))
+        return db
+
+    db = mk_db("eval.db", f"v{today}-1")
+    assert md2case.main(["build", str(env / "cases"), "--db", str(db)]) == 0
+    out = env / "dist" / f"evalset-v{today}-2.jsonl"
+    assert json.loads(out.read_text(encoding="utf-8").splitlines()[0])["snapshot"]["version"] == \
+        f"v{today}-2"
+    # 不写 --db：AGENT_EVAL_DB 指向的库同样参与取号
+    monkeypatch.setenv(md2case.DB_ENV, str(mk_db("eval2.db", f"v{today}-5")))
+    assert md2case.main(["build", str(env / "cases")]) == 0
+    assert (env / "dist" / f"evalset-v{today}-6.jsonl").exists()
+    # 显式指定的库不可读 → 中止（不静默回落到只扫本地 dist）
+    assert md2case.main(["build", str(env / "cases"), "--db", str(env / "nope.db")]) == 1
 
 
 def test_build_refuses_overwrite(env):
@@ -381,21 +485,216 @@ def test_render_roundtrip(env):
 
 # ---------------------------------------------------------------- 权重（doc/10 §5.1）
 
-def test_weight_attr_compiles_and_round_trips(env):
-    text = (EC_CASE.replace("保单号后三位应填 400 【轮次：2】【外部】", "保单号后三位应填 400 【轮次：2】【外部】【权重：2】")
-                   .replace("- 必须：加载 skill trade-company 【轮次：1】", "- 必须：加载 skill trade-company 【轮次：1】【权重：0】")
-                   .replace("后三位应填 500 【轮次：2】【证据：R1】", "后三位应填 500 【轮次：2】【证据：R1】【权重：0.5】"))
+def test_scoring_block_compiles_and_round_trips(env):
+    """doc/17 决定 12/§3：【权重】是名义百分比（0–100，≤4 位小数），编译时归一进
+    顶层 scoring 块；事实/路径行不内联（标准与指纹不含计分配置）。"""
+    text = (EC_CASE.replace("保单号后三位应填 400 【轮次：2】【外部】", "保单号后三位应填 400 【轮次：2】【外部】【权重：70】")
+                   .replace("后三位应填 500 【轮次：2】【证据：R1】", "后三位应填 500 【轮次：2】【证据：R1】【计分】【权重：30】"))
     case = parse_ok(env, text, "ec-0102")
     rows = md2case.compile_case(case, md2case.load_knowledge([md2case.KNOWLEDGE_DIR]), "vX")
-    weights = {f["id"]: f.get("weight") for f in rows[0]["facts"]}
-    assert weights == {"F1": 2, "X1": 0.5} and rows[0]["path"][0]["weight"] == 0
-    again = md2case.md_to_case(md2case.case_to_md(case), "<render>")      # 权重 0 不能在往返中丢失
-    assert again["path"][0]["weight"] == 0 and {f["id"]: f.get("weight") for f in again["facts"]} == weights
+    sc = rows[0]["scoring"]
+    assert sc["unassigned"] is False
+    assert sc["items"]["F1"] == {"use": "score", "weight": 70.0}   # 必要缺省计分
+    assert sc["items"]["X1"] == {"use": "score", "weight": 30.0}   # 禁止缺省参考，显式计分
+    assert sc["items"]["P1"] == {"use": "ref"} and sc["items"]["path#1"] == {"use": "ref"}
+    assert all("weight" not in f and "use" not in f for f in rows[0]["facts"])
+    assert "weight" not in rows[0]["path"][0] and "use" not in rows[0]["path"][0]
+    again = md2case.md_to_case(md2case.case_to_md(case), "<render>")      # 计分/权重往返不丢
+    assert again["facts"][0]["weight"] == 70 and again["facts"][1]["use"] == "score"
+
+
+def test_scoring_normalize_and_unassigned(env):
+    """归一（§3.1）：名义合计 ≠100 按比例；没写 = 0；全 0 → unassigned（评测跳过）。"""
+    text = EC_CASE.replace("保单号后三位应填 400 【轮次：2】【外部】",
+                           "保单号后三位应填 400 【轮次：2】【外部】【权重：60.5】【权重：x】")
+    # 上面替换故意非法 → 改用合法样例：F1=60.5 与 X1【计分】=29.5，合计 90 → 归一到 100
+    text = (EC_CASE.replace("保单号后三位应填 400 【轮次：2】【外部】", "保单号后三位应填 400 【轮次：2】【外部】【权重：60.5】")
+                   .replace("后三位应填 500 【轮次：2】【证据：R1】", "后三位应填 500 【轮次：2】【证据：R1】【计分】【权重：29.5】"))
+    case = parse_ok(env, text, "ec-0102")
+    rows = md2case.compile_case(case, md2case.load_knowledge([md2case.KNOWLEDGE_DIR]), "vX")
+    sc = rows[0]["scoring"]
+    assert abs(sc["items"]["F1"]["weight"] - 67.2222) < 1e-6      # 60.5/90×100
+    assert abs(sc["items"]["X1"]["weight"] - 32.7778) < 1e-6
+    # 未分配：一条权重都不写 → 计分条目全 0 → unassigned（admitted 才给提示，决定 14）
+    case2 = parse_ok(env, EC_CASE, "ec-0102")
+    sc2 = md2case.compile_case(case2, md2case.load_knowledge([md2case.KNOWLEDGE_DIR]), "vX")[0]["scoring"]
+    assert sc2["unassigned"] is True and sc2["items"]["F1"]["weight"] == 0.0
+    assert any("未分配" in w for w in case2["_warnings"])          # admitted 用例给提示
+    # structured 也会进入快照（DEFAULT_INCLUDE），未分配提示同样给出
+    case3 = parse_ok(env, EC_CASE.replace("status: admitted", "status: structured"), "ec-0103")
+    assert any("未分配" in w for w in case3["_warnings"])
+    # draft 不进快照，不给未分配提示
+    case4 = parse_ok(env, EC_CASE.replace("status: admitted", "status: draft"), "ec-0104")
+    assert not any("未分配" in w for w in case4["_warnings"])
+
+
+def test_warn_score_items_all_paths(env):
+    """计分条目全是路径：非 forced 才能判路径，forced 会话没有计分单位会记 error；check 提示。"""
+    text = (EC_CASE.replace("保单号后三位应填 400 【轮次：2】【外部】",
+                            "保单号后三位应填 400 【轮次：2】【外部】【参考】")
+                   .replace("必须：加载 skill trade-company 【轮次：1】",
+                            "必须：加载 skill trade-company 【轮次：1】【计分】【权重：100】"))
+    case = parse_ok(env, text, "ec-0105")
+    assert set(md2case.score_units_of(case)) == {"path#1"}
+    assert any("计分条目全部是路径" in w and "forced" in w for w in case["_warnings"])
+    assert not any("计分条目全部是路径" in w for w in parse_ok(env, EC_CASE, "ec-0106")["_warnings"])
+    # 权重 0 的计分条目不构成计分单位：路径 100 + F1 计分但 0% 仍然只有路径计分
+    text0 = (EC_CASE.replace("保单号后三位应填 400 【轮次：2】【外部】",
+                             "保单号后三位应填 400 【轮次：2】【外部】【计分】【权重：0】")
+                    .replace("必须：加载 skill trade-company 【轮次：1】",
+                             "必须：加载 skill trade-company 【轮次：1】【计分】【权重：100】"))
+    case0 = parse_ok(env, text0, "ec-0107")
+    assert md2case.score_units_of(case0) == {"F1": 0.0, "path#1": 100.0}
+    assert any("计分条目全部是路径" in w for w in case0["_warnings"])
 
 
 def test_error_bad_weight(env):
-    for bad_w in ("-1", "两", "1.25"):
+    for bad_w in ("-1", "两", "1.23456", "101"):
         bad = KR_CASE.replace("- F1：太保的倒签保函在开船时提供 【证据：R1】",
                               f"- F1：太保的倒签保函在开船时提供 【证据：R1】【权重：{bad_w}】")
         e = parse_err(env, bad, "kr-0001")
         assert any("权重" in x for x in e.errors), bad_w
+
+
+def test_error_ref_weight_without_score(env):
+    """【参考】条目写【权重】报错（§2.3）：显式参考与节点缺省参考都算。"""
+    bad = KR_CASE.replace("- F1：太保的倒签保函在开船时提供 【证据：R1】",
+                          "- F1：太保的倒签保函在开船时提供 【证据：R1】【参考】【权重：30】")
+    assert any("不能写【权重】" in x for x in parse_err(env, bad, "kr-0001").errors)
+    bad2 = EC_CASE.replace("后三位应填 500 【轮次：2】【证据：R1】",
+                           "后三位应填 500 【轮次：2】【证据：R1】【权重：30】")   # 禁止缺省参考
+    assert any("不能写【权重】" in x for x in parse_err(env, bad2, "ec-0102").errors)
+    bad3 = KR_CASE.replace("## 证据", "## 前提\n- P1：答复为可以电放 【权重：10】\n\n## 证据")  # 前提缺省参考
+    assert any("不能写【权重】" in x for x in parse_err(env, bad3, "kr-0001").errors)
+
+
+# ---------------------------------------------------------------- 性质与部分判据（doc/16 §3）
+
+KR_WITH_NATURE = KR_CASE.replace(
+    "- F1：太保的倒签保函在开船时提供 【证据：R1】",
+    "- F1：太保的倒签保函在开船时提供 【证据：R1】\n\n## 期望事实\n"
+    "- E1：建议注明保函费用 【外部】【性质：主观】\n"
+    "- E2：建议注明有效期 【外部】【性质：主观】【部分判据：只写\u201c短期\u201d、未给具体期限算部分】")
+
+
+def test_nature_parses_compiles_and_round_trips(env):
+    case = parse_ok(env, KR_WITH_NATURE, "kr-0001")
+    by_id = {f["id"]: f for f in case["facts"]}
+    assert "nature" not in by_id["F1"]                          # 客观缺省不落键
+    assert by_id["E1"]["nature"] == "subjective" and "partial_rule" not in by_id["E1"]
+    assert by_id["E2"]["nature"] == "subjective"
+    assert by_id["E2"]["partial_rule"].startswith("只写")
+    rows = md2case.compile_case(case, md2case.load_knowledge([md2case.KNOWLEDGE_DIR]), "vX")
+    by_id = {f["id"]: f for f in rows[0]["facts"]}
+    assert "nature" not in by_id["F1"] and "partial_rule" not in by_id["F1"]   # 客观编译行与旧版逐字节一致
+    assert by_id["E1"]["nature"] == "subjective"
+    assert by_id["E2"]["partial_rule"].startswith("只写")
+    again = md2case.md_to_case(md2case.case_to_md(case), "<rt>")
+    assert again["facts"] == case["facts"]                      # 回写往返
+
+
+def test_nature_objective_explicit_is_equivalent(env):
+    """【性质：客观】与不写等价：解析后不落键、编译行相同。"""
+    plain = parse_ok(env, KR_CASE, "kr-0001")
+    explicit = parse_ok(env, KR_CASE.replace("【证据：R1】", "【证据：R1】【性质：客观】"), "kr-0001")
+    assert explicit["facts"] == plain["facts"]
+
+
+def test_error_bad_nature_value(env):
+    for bad_v in ("中立", ""):
+        attr = "【性质】" if bad_v == "" else f"【性质：{bad_v}】"
+        e = parse_err(env, KR_CASE.replace("【证据：R1】", f"【证据：R1】{attr}"), "kr-0001")
+        assert any("性质只能是" in x for x in e.errors), bad_v
+
+
+def test_error_partial_rule_placement(env):
+    # 客观条目（未标性质）上写部分判据 → 错误
+    e = parse_err(env, KR_CASE.replace("【证据：R1】", "【证据：R1】【部分判据：写一半算部分】"), "kr-0001")
+    assert any("【性质：主观】" in x for x in e.errors)
+    # 禁止条目上写部分判据 → 错误（结论刻度没有「部分」）
+    bad = EC_CASE.replace("后三位应填 500 【轮次：2】【证据：R1】",
+                          "后三位应填 500 【轮次：2】【证据：R1】【性质：主观】【部分判据：复述即算部分】")
+    e = parse_err(env, bad, "ec-0102")
+    assert any("禁止事实不写【部分判据】" in x for x in e.errors)
+    # 标了主观但部分判据为空 → 错误
+    e = parse_err(env, KR_CASE.replace("【证据：R1】", "【证据：R1】【性质：主观】【部分判据】"), "kr-0001")
+    assert any("部分判据为空" in x for x in e.errors)
+
+
+def test_error_bracket_in_fact_body(env):
+    """长【部分判据】踩线（值内含【】）时定界被破坏 → 正文含「【」报错。"""
+    bad = KR_CASE.replace("- F1：太保的倒签保函在开船时提供 【证据：R1】",
+                          "- F1：太保的倒签保函在开船时提供，见【规范】第 3 条 【证据：R1】")
+    e = parse_err(env, bad, "kr-0001")
+    assert any("正文中不得出现" in x for x in e.errors)
+
+
+def test_error_group_nature_mismatch(env):
+    both = KR_CASE.replace("- F1：太保的倒签保函在开船时提供 【证据：R1】",
+                           "- F1：太保的倒签保函在开船时提供 【组：G1】【证据：R1】\n\n"
+                           "## 期望事实\n- E1：另一说法 【组：G1】【轮次：1】【外部】【性质：主观】")
+    e = parse_err(env, both, "kr-0001")
+    assert any("性质必须一致" in x for x in e.errors)
+    same = KR_CASE.replace("- F1：太保的倒签保函在开船时提供 【证据：R1】",
+                           "- F1：太保的倒签保函在开船时提供 【组：G1】【轮次：1】【证据：R1】【性质：主观】\n\n"
+                           "## 期望事实\n- E1：另一说法 【组：G1】【轮次：1】【外部】【性质：主观】\n"
+                           "- E2：再一说法 【组：G1】【轮次：1】【外部】【性质：主观】")
+    parse_ok(env, same, "kr-0001")                              # 组内全主观且轮次一致 → 通过
+
+
+def test_warn_required_subjective_and_subjective_with_keywords(env):
+    text = KR_CASE.replace(
+        "- F1：太保的倒签保函在开船时提供 【证据：R1】",
+        "- F1：倒签保函建议在开船时提供 【证据：R1】【性质：主观】【关键词：开船】\n\n"
+        "## 期望事实\n- E1：注明费用 【外部】【性质：主观】【关键词：费用】")
+    case = parse_ok(env, text, "kr-0001")
+    assert any("必要事实 F1 标为主观" in w for w in case["_warnings"])
+    assert any("写了关键词" in w for w in case["_warnings"])
+
+
+# ---------------------------------------------------------------- doc/18 §4.1：路径「调用 tool」
+
+TC_CASE = """---
+id: tc-0001
+dim: 工具调用
+status: draft
+---
+
+## 问题
+- 用户：查一下今天的美元汇率
+
+## 关键条件
+- 币种：美元
+
+## 必要事实
+- F1：给出美元汇率参考区间
+
+## 路径
+- 必须：调用 tool web_search 【轮次：2】【计分】【权重：20】
+- 禁止：调用 tool pwsh
+"""
+
+
+def test_path_call_tool_parse(env):
+    case = md2case.md_to_case(TC_CASE, "tc-0001.md")
+    rows = md2case.compile_case(case, {}, "t")
+    p = rows[0]["path"]
+    assert p[0] == {"type": "must", "action": {"kind": "call_tool", "tool": "web_search"}, "turn": 2}
+    assert p[1] == {"type": "forbid", "action": {"kind": "call_tool", "tool": "pwsh"}}
+    # 用途与权重进顶层 scoring 块（doc/17 §3.2，与事实条目同路），不进 path 条目
+    assert rows[0]["scoring"]["items"]["path#1"] == {"use": "score", "weight": 100.0}
+
+
+def test_path_call_tool_skill_is_error(env):
+    """调用 tool skill 报错：skill 工具加载的是技能，应写「加载 skill」（doc/18 §4.1）。"""
+    import pytest
+    from md2case import CaseError
+    with pytest.raises(CaseError) as e:
+        md2case.md_to_case(TC_CASE.replace("web_search", "skill"), "tc-0002.md")
+    assert any("应写成「加载 skill" in str(x) for x in e.value.errors)
+
+
+def test_observed_tool_names_empty_without_db(env):
+    """库不可读 / 无观测数据时 check 不提示未知工具名（doc/18 §4.1）。"""
+    assert md2case.observed_tool_names(None) == set()
+    assert md2case.observed_tool_names(env / "no-such.db") == set()

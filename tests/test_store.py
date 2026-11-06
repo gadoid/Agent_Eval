@@ -4,12 +4,12 @@ import json
 
 import pytest
 
-from scoring.items import input_fp_of, judge_fp_of
-from scoring.policy import policy_from_dict
+from scoring.items import input_fp_of, standard_fp_of
+from scoring.rules import rules_from_dict
 from scoring.store import Store, StoreError
 from tests.helpers import make_run, mk_record
 
-POLICY = policy_from_dict({})
+POLICY = rules_from_dict({})
 POLICY_SHA = "p1"
 
 
@@ -21,11 +21,16 @@ def store(tmp_path):
 
 
 def ingest(store, tmp_path, name, records, snapshot=None, run_id=None, manifest=None):
-    """落 run 目录并入库；目录只建一次，重复调用等价重复 ingest。"""
+    """落 run 目录并入库；目录只建一次，重复调用等价重复 ingest。
+    manifest 为并入 run.json 顶层的键（如 title / profile），可多次 ingest 传不同值。"""
     from scoring.cli import ingest_run
     run_dir = tmp_path / name
     if not run_dir.exists():
         run_dir = make_run(tmp_path, name, records, snapshot=snapshot, run_id=run_id)
+    if manifest:
+        m = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+        m.update(manifest)
+        (run_dir / "run.json").write_text(json.dumps(m, ensure_ascii=False), encoding="utf-8")
     return ingest_run(store, run_dir)
 
 
@@ -33,12 +38,14 @@ def ingest(store, tmp_path, name, records, snapshot=None, run_id=None, manifest=
 
 def test_schema_version(store):
     v = store.conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
-    assert v["value"] == "4"
+    assert v["value"] == "10"
     # spec_versions 已回填
     assert store.conn.execute("SELECT COUNT(*) c FROM spec_versions").fetchone()["c"] >= 0
-    # 重复打开不重复迁移
+    # 重复打开不重复迁移（meta 行数稳定：v9 起含 current_snapshot/rules_sha 等固定键）
     s2 = Store(store.path)
-    assert s2.conn.execute("SELECT COUNT(*) c FROM meta").fetchone()["c"] == 1
+    n1 = store.conn.execute("SELECT COUNT(*) c FROM meta").fetchone()["c"]
+    n2 = s2.conn.execute("SELECT COUNT(*) c FROM meta").fetchone()["c"]
+    assert n1 == n2
     s2.close()
 
 
@@ -55,7 +62,7 @@ def test_ingest_idempotent(store, tmp_path):
     assert {q["qkey"]: q["first_seen"] for q in store.questions()} == first_seen
     a = store.answers()[0]
     assert a["mode"] == "natural" and a["trial"] == 1 and a["record_json"]
-    assert a["judge_fp_at_run"] == judge_fp_of(records[0]["case"])
+    assert a["judge_fp_at_run"] == standard_fp_of(records[0]["case"])
     assert a["qkey"] == records[0]["case"]["uid"] + "|" + input_fp_of(records[0]["case"])
 
 
@@ -72,16 +79,25 @@ def test_ingest_reads_profile_id_from_content(store, tmp_path):
     assert {a["profile_id"] for a in store.answers()} == {"profile-a"}
 
 
+def test_ingest_persists_injection_observed(store, tmp_path):
+    """runner 的 injection_observed 原样入库；缺失（旧记录）为 NULL。"""
+    ingest(store, tmp_path, "inj", [mk_record(uid="ec-1#0", injection_observed={"J1": True, "J2": False}),
+                                    mk_record(uid="ec-1#1")])
+    by_uid = {json.loads(a["record_json"])["uid"]: a for a in store.answers()}
+    assert json.loads(by_uid["ec-1#0"]["injection_observed_json"]) == {"J1": True, "J2": False}
+    assert by_uid["ec-1#1"]["injection_observed_json"] is None
+
+
 def test_ingest_sets_current_when_absent(store, tmp_path):
     """R5：空库 ingest 即设当前期望并置活跃 → 首次 score 直接可判定。"""
     ingest(store, tmp_path, "demo", [mk_record()])
     q = store.questions()[0]
-    assert q["active"] == 1 and q["current_judge_fp"] == judge_fp_of(mk_record()["case"])
+    assert q["active"] == 1 and q["current_standard_fp"] == standard_fp_of(mk_record()["case"])
     # 已有当前期望的题目（specs import 过）不被 run 的执行时期望覆盖
     store.import_evalset(_dist_rows("v2", text="改写后的事实文本"), "v2")
     ingest(store, tmp_path, "demo2", [mk_record()])
     q2 = next(x for x in store.questions() if x["uid"] == "ec-1#0")
-    assert q2["current_judge_fp"] == judge_fp_of(_dist_rows("v2", text="改写后的事实文本")[0])
+    assert q2["current_standard_fp"] == standard_fp_of(_dist_rows("v2", text="改写后的事实文本")[0])
 
 
 def test_ingest_registers_at_run_spec(store, tmp_path):
@@ -106,13 +122,13 @@ def test_set_current_rolls_back_same_fp_spec(store, tmp_path):
     """R1：只改参考答案的 v2（判定指纹不变）后，set-current v1 能回退。"""
     ingest(store, tmp_path, "demo", [mk_record()])
     store.import_evalset(_dist_rows("v1", ref="旧参考"), "v1")
-    fp_v1 = judge_fp_of(_dist_rows("v1")[0])
+    fp_v1 = standard_fp_of(_dist_rows("v1")[0])
     assert store.current_spec(store.questions()[0]["qkey"])[0] == fp_v1
     store.import_evalset(_dist_rows("v2", ref="新参考"), "v2")     # 判定指纹相同
     assert store.current_spec(store.questions()[0]["qkey"])[0] == fp_v1   # 内容寻址，期望不变
     n = store.set_current("v1")
     q = store.questions()[0]
-    assert n == 1 and q["active"] == 1 and q["current_judge_fp"] == fp_v1
+    assert n == 1 and q["active"] == 1 and q["current_standard_fp"] == fp_v1
 
 
 def test_set_current_rolls_back_changed_spec(store, tmp_path):
@@ -120,7 +136,7 @@ def test_set_current_rolls_back_changed_spec(store, tmp_path):
     ingest(store, tmp_path, "demo", [mk_record()])
     store.import_evalset(_dist_rows("v1"), "v1")
     store.import_evalset(_dist_rows("v2", text="改写后的事实文本"), "v2")
-    fp_v1 = judge_fp_of(_dist_rows("v1")[0])
+    fp_v1 = standard_fp_of(_dist_rows("v1")[0])
     assert store.current_spec(store.questions()[0]["qkey"])[0] != fp_v1
     assert store.set_current("v1") == 1
     assert store.current_spec(store.questions()[0]["qkey"])[0] == fp_v1
@@ -130,10 +146,52 @@ def test_set_current_unknown_version_is_error(store, tmp_path):
     """R1：未知版本 → 报错，题目状态与当前期望不变。"""
     ingest(store, tmp_path, "demo", [mk_record()])
     store.import_evalset(_dist_rows("v1"), "v1")
-    before = {q["qkey"]: (q["active"], q["current_judge_fp"]) for q in store.questions()}
+    before = {q["qkey"]: (q["active"], q["current_standard_fp"]) for q in store.questions()}
     with pytest.raises(StoreError, match="未知评测集版本"):
         store.set_current("no-such-version")
-    assert {q["qkey"]: (q["active"], q["current_judge_fp"]) for q in store.questions()} == before
+    assert {q["qkey"]: (q["active"], q["current_standard_fp"]) for q in store.questions()} == before
+
+
+def test_import_same_version_different_content_rejected(store):
+    """dist 不进 git 后版本可能重号：同版本内容不同必须报错，不能覆盖旧快照。"""
+    store.import_evalset(_dist_rows("v1"), "v1")
+    before = store.snapshot("v1")["snapshot_sha"]
+    with pytest.raises(StoreError, match="已存在且内容不同"):
+        store.import_evalset(_dist_rows("v1", text="改写后的事实文本"), "v1")
+    assert store.snapshot("v1")["snapshot_sha"] == before
+    store.import_evalset(_dist_rows("v1"), "v1")      # 同内容重复导入照常刷新
+
+
+def test_import_records_actual_include(store):
+    """include 记录实际收录范围（不是固定 admitted）。"""
+    store.import_evalset(_dist_rows("v1"), "v1", include="structured,reviewed,admitted")
+    assert store.snapshot("v1")["include"] == "structured,reviewed,admitted"
+
+
+def test_snapshot_sha_from_single_algorithm(store):
+    """冲突检查与登记共用 _snapshot_parts：两处算出的 sha 必须一致，同内容重复导入
+    不能被误判为冲突。旧 dist 无 scoring 块（登记时走库内兜底读）是最易分叉的路径。"""
+    from scoring.rules import canonical_sha
+    rows_no_scoring = [{k: v for k, v in _dist_rows("v2")[0].items() if k != "scoring"}]
+    for version, rows in (("v1", _dist_rows("v1")), ("v2", rows_no_scoring)):
+        payload = store._snapshot_parts(rows)
+        _, method_sha = store._load_method(None)
+        expected = canonical_sha({"rows": payload[0], "scoring": payload[1],
+                                  "method_sha": method_sha})
+        store.import_evalset(rows, version)
+        assert store.snapshot(version)["snapshot_sha"] == expected
+        store.import_evalset(rows, version)      # 同内容重复导入照常通过（不误判冲突）
+
+
+def test_snapshot_use_requires_registered_snapshot(store):
+    """快照未登记时不再按库内最新配置兜底重建 sha（会与导入口径分叉）：
+    snapshot_use 直接报错，要求重新导入该版本。"""
+    store.import_evalset(_dist_rows("v1"), "v1")
+    store.conn.execute("DELETE FROM snapshots")
+    with pytest.raises(StoreError, match="需重新导入"):
+        store.snapshot_use("v1")
+    store.import_evalset(_dist_rows("v1"), "v1")      # 重新导入后恢复正常
+    assert store.snapshot_use("v1") == 1
 
 
 def test_missing_question_marked_inactive(store, tmp_path):
@@ -142,14 +200,14 @@ def test_missing_question_marked_inactive(store, tmp_path):
     store.import_evalset([dict(dict(mk_record()["case"], uid="other#0", id="other", case_id="other"),
                                evalset_version="v2")], "v2")
     q = next(x for x in store.questions() if x["uid"] == "ec-1#0")
-    assert q["active"] == 0 and q["current_judge_fp"] is not None
+    assert q["active"] == 0 and q["current_standard_fp"] is not None
 
 
 # ---------------------------------------------------------------- 有效结论与改判（§6.3）
 
-def _write_one_verdict(store, answer_id, judge_fp, chain_sha, item_id="F1", kind="required",
+def _write_one_verdict(store, answer_id, standard_fp, chain_sha, item_id="F1", kind="required",
                        value="未提及", item_sha="is1", answer_sha="as1", status="ok"):
-    store.write_verdicts(answer_id, judge_fp, chain_sha, [{
+    store.write_verdicts(answer_id, standard_fp, chain_sha, [{
         "schema": 1, "run_id": "r", "episode_id": "e", "uid": "u",
         "item": {"kind": kind, "id": item_id, "turn": None},
         "machine": {"value": value, "source": "judge" if value else "", "operator": "f@1", "reason": ""},
@@ -187,7 +245,7 @@ def test_voided_reviews_listing(store, tmp_path):
 
 # ---------------------------------------------------------------- 未决队列（R2 验收）
 
-def _write_verdicts(store, answer_id, judge_fp, chain_sha, specs):
+def _write_verdicts(store, answer_id, standard_fp, chain_sha, specs):
     """一次写一个会话的多条判定（write_verdicts 按 (answer, fp, chain) 整键覆盖）。"""
     rows = []
     for sp in specs:
@@ -198,7 +256,7 @@ def _write_verdicts(store, answer_id, judge_fp, chain_sha, specs):
                         "operator": "f@1", "reason": ""},
             "trace": [], "answer_sha": sp.get("answer_sha", "as1"),
             "item_sha": sp.get("item_sha", "is1"), "status": sp.get("status", "ok")})
-    store.write_verdicts(answer_id, judge_fp, chain_sha, rows)
+    store.write_verdicts(answer_id, standard_fp, chain_sha, rows)
 
 
 def test_undecided_items_respect_reviews_and_short_circuit(store, tmp_path):
@@ -300,195 +358,66 @@ def test_backup(store, tmp_path):
     s2.close()
 
 
-# ---------------------------------------------------------------- v1 库升级（schema v3）
+# ---------------------------------------------------------------- 旧库拒绝打开（doc/17 决定 15）
 
-def _old_input_fp(case: dict) -> str:
-    """v1（R11 之前）的输入指纹：不含 topic。冻结参照，只在本测试用。"""
-    import hashlib
-    payload = {
-        "history": case.get("history", "live"),
-        "turns": [t.get("content", "") for t in (case.get("turns") or []) if t.get("role") == "user"],
-        "injections": [{k: i.get(k) for k in ("point", "option", "rev", "file", "key", "value")}
-                       for i in (case.get("injections") or [])],
-    }
-    return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False)
-                          .encode("utf-8")).hexdigest()[:16]
-
-
-def _build_v1_db(path, record, run_id="r1"):
-    """按 v1 形状手工建库：questions/specs/answers 用旧算法 qkey，无 spec_versions、
-    无 answers 预计算列、无 runs.started_at。"""
+def test_old_schema_db_refused(tmp_path):
+    """空库起步、不写迁移（doc/17 决定 15；doc/18 决定 6 同口径）：schema < 10 的旧库直接拒绝打开。"""
     import sqlite3
-    from scoring.store import _SCHEMA
-    case = record["case"]
-    old_q = f"{case['uid']}|{_old_input_fp(case)}"
-    fp = judge_fp_of(case)
-    conn = sqlite3.connect(str(path))
-    conn.executescript(_SCHEMA)
-    manifest = {"run_id": run_id, "started_at": "2026-10-22T06:48:21Z", "snapshot": {"skills_mode": "default-roots"}}
-    conn.execute("INSERT INTO runs VALUES(?,?,?,?,?,?)",
-                 (run_id, "/x", "v1", "p1", json.dumps(manifest, ensure_ascii=False), "2026-10-23T09:00:00"))
-    conn.execute("INSERT INTO questions VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                 (old_q, case["uid"], case.get("case_id"), case.get("variant_index", 0), None,
-                  case.get("dim"), case.get("topic"), "[]", _old_input_fp(case), fp, 1, "2026-10-22T08:00:00"))
-    conn.execute("INSERT INTO specs VALUES(?,?,?,?,?)",
-                 (old_q, fp, json.dumps(case, ensure_ascii=False), "v1", "2026-10-22T08:00:00"))
-    ep = record.get("episode_id") or f"{record['uid']}-{record['mode']}-t{record['trial']}"
-    conn.execute("INSERT INTO answers VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                 (f"{run_id}/{ep}", old_q, run_id, ep, fp, "p1", '["glm-5.3"]', record.get("mode", "natural"),
-                  record.get("trial", 1), "default-roots", None, "v1", "ok",
-                  json.dumps(record, ensure_ascii=False)))
-    conn.execute("INSERT INTO meta VALUES('schema_version', '1')")
+    db = tmp_path / "old.db"
+    conn = sqlite3.connect(str(db))
+    conn.executescript("""
+        CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT);
+        INSERT INTO meta VALUES('schema_version', '8');
+        CREATE TABLE questions(qkey TEXT PRIMARY KEY);
+    """)
     conn.commit()
     conn.close()
-    return old_q
+    with pytest.raises(StoreError, match="旧版评测库"):
+        Store(db)
 
 
-def test_v1_upgrade_recompute_and_backfill(tmp_path):
-    """v1 库升级验收：题目数不变、旧/新答案同 qkey、预计算列与 started_at 回填。"""
-    from scoring.items import input_fp_of, qkey_of
-    record = mk_record()
-    record["injections_applied"] = [{"point": "电放时机", "found": 2}]
-    db_path = tmp_path / "v1.db"
-    old_q = _build_v1_db(db_path, record)
-    assert old_q != qkey_of(record["case"])          # 旧算法 qkey 不含 topic → 必然不同
+def test_fresh_db_schema_v10(tmp_path):
+    """空库起步即 v10（doc/18 决定 6）：新列一次建全，tools 相关列 P2 前保持 NULL。"""
+    s = Store(tmp_path / "fresh.db")
+    tables = {r["name"] for r in s.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert {"case_scoring", "temp_weights"} <= tables
+    assert "item_weights" not in tables
+    cols = {r["name"] for r in s.conn.execute("PRAGMA table_info(conclusions)")}
+    assert "scoring_fp" in cols and "weight_fp" not in cols
+    qcols = {r["name"] for r in s.conn.execute("PRAGMA table_info(questions)")}
+    assert "current_scoring_fp" in qcols and "current_weight_fp" not in qcols
+    acols = {r["name"] for r in s.conn.execute("PRAGMA table_info(answers)")}
+    assert {"persona", "tools_sha", "system_prompt_sha",
+            "tokens_total", "tokens_cache_read", "steps", "duration_ms"} <= acols
+    rcols = {r["name"] for r in s.conn.execute("PRAGMA table_info(runs)")}
+    assert "capabilities_json" in rcols
+    s.close()
 
-    store = Store(db_path)                           # 打开即完成 1→2→3→4 迁移
-    assert store.conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()["value"] == "4"
-    new_q = qkey_of(record["case"])
-    qs = store.questions()
-    assert len(qs) == 1 and qs[0]["qkey"] == new_q   # 没有拆成两题
-    assert qs[0]["input_fp"] == input_fp_of(record["case"])
-    old_answer = store.answers()[0]
-    assert old_answer["qkey"] == new_q
-    assert old_answer["injection_found_gt1"] == 1    # 预计算列回填（found=2）
-    assert json.loads(old_answer["variant_leak_json"]) == []
-    r = store.run("r1")
-    assert r["started_at"] == "2026-10-22T06:48:21Z"  # 从 snapshot_json 回填
-    # 期望与版本映射随 qkey 改写
-    assert store.spec_of(new_q, old_answer["judge_fp_at_run"]) is not None
-    assert store.current_spec(new_q)[0] == old_answer["judge_fp_at_run"]
 
-    # 升级后导入同一题的新 run：落进同一个 qkey
-    rec2 = mk_record()
+def test_ingest_records_cost_and_cordis_columns(store, tmp_path):
+    """成本列（doc/18 §5）：直接取 EpisodeRecord 顶层聚合值；tokens 口径沿用 total
+    （input+output+reasoning），cacheRead 单列；persona 取 run 的 subject。"""
+    record = mk_record(usage={"steps": 7, "tokens": {"input": 100, "output": 40, "reasoning": 10,
+                                                     "cacheRead": 500, "cacheWrite": 20,
+                                                     "total": 150}},
+                       duration_ms=32000)
+    ingest(store, tmp_path, "cost", [record])
+    a = store.answers()[0]
+    assert a["tokens_total"] == 150 and a["tokens_cache_read"] == 500
+    assert a["steps"] == 7 and a["duration_ms"] == 32000
+    assert a["tools_sha"] is None and a["system_prompt_sha"] is None     # P2 前保持 NULL
+    assert a["persona"] is None                                          # manifest 无 cordis 段
+
+    # 带 subject 段（runner TS 侧算好）时 persona/tools 观测随行入库
+    run_dir = make_run(tmp_path, "cost2", [dict(record, episode_id="e2", usage={"steps": 1, "tokens": {"total": 9}})])
+    manifest = json.loads((run_dir / "run.json").read_text(encoding="utf-8"))
+    manifest["subject"] = {"subject_fp": "fp2", "incomplete": False,
+                           "fields": {"persona_sha": "ps1", "model": "glm-5.3"}}
+    (run_dir / "run.json").write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
     from scoring.cli import ingest_run
-    d2 = make_run(tmp_path, "r2", [rec2], run_id="r2")
-    ingest_run(store, d2)
-    assert len(store.questions()) == 1
-    assert {a["run_id"] for a in store.answers(qkey=new_q)} == {"r1", "r2"}
-    store.close()
-
-
-def test_v1_upgrade_merges_when_new_qkey_already_exists(tmp_path):
-    """v2 代码已用新算法建过同题（升级前新旧并存）：合并为一题，first_seen 取更早。"""
-    from scoring.items import qkey_of
-    record = mk_record()
-    db_path = tmp_path / "v1b.db"
-    _build_v1_db(db_path, record)
-    new_q = qkey_of(record["case"])
-    import sqlite3
-    conn = sqlite3.connect(str(db_path))
-    conn.execute("INSERT INTO questions VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                 (new_q, record["case"]["uid"], record["case"].get("case_id"), 0, None,
-                  record["case"].get("dim"), record["case"].get("topic"), "[]",
-                  new_q.split("|", 1)[1], None, 0, "2026-10-23T10:00:00"))
-    conn.commit()
-    conn.close()
-
-    store = Store(db_path)
-    qs = store.questions()
-    assert len(qs) == 1 and qs[0]["qkey"] == new_q
-    assert qs[0]["first_seen"] == "2026-10-22T08:00:00"      # 合并取更早
-    assert qs[0]["current_judge_fp"] == judge_fp_of(record["case"])   # 新行无当前期望 → 取旧行的
-    assert qs[0]["active"] == 1
-    store.close()
-
-
-def _topic_record(topic, fact_text="未收尾款不应电放"):
-    """同 uid 同输入、仅 topic 不同的两条记录（旧算法 qkey 相同、新算法分叉）。"""
-    record = mk_record()
-    record["case"] = json.loads(json.dumps(record["case"]))
-    record["case"]["topic"] = topic
-    record["case"]["turns"] = [{"role": "user", "content": "电放前要收齐尾款吗"}]
-    record["case"]["injections"] = []
-    if fact_text != "未收尾款不应电放":
-        record["case"]["facts"][0]["text"] = fact_text
-    return record
-
-
-def test_v1_upgrade_qkey_fork_expectations_follow_their_topic(tmp_path):
-    """M1：旧 qkey 分叉（同 uid 同输入、仅 topic 不同）时，期望跟着自己 spec_json 的
-    topic 走，当前期望指针不跑丢；分叉出的另一题继承 first_seen、不带当前期望。"""
-    from scoring.items import qkey_of
-    rx = _topic_record("尾款与电放")                  # specs 登记过的期望（topic X）
-    ry = _topic_record("信用证交单")                  # 另一 run 记录的同题（topic Y）
-    old_fp = _old_input_fp(rx["case"])
-    assert old_fp == _old_input_fp(ry["case"])        # 旧算法下同 qkey
-    q_x, q_y = qkey_of(rx["case"]), qkey_of(ry["case"])
-    assert q_x != q_y
-
-    db_path = tmp_path / "v1fork.db"
-    old_q = _build_v1_db(db_path, rx)
-    assert old_q == f"ec-1#0|{old_fp}"
-    import sqlite3
-    conn = sqlite3.connect(str(db_path))
-    ep_y = f"{ry['uid']}-{ry['mode']}-t{ry['trial']}"
-    conn.execute("INSERT INTO runs VALUES(?,?,?,?,?,?)",
-                 ("r2", "/y", "v1", "p1", "{}", "2026-10-23T09:30:00"))
-    conn.execute("INSERT INTO answers VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                 ("r2/" + ep_y, old_q, "r2", ep_y, judge_fp_of(ry["case"]), "p1", '["glm-5.3"]',
-                  ry["mode"], ry["trial"], "default-roots", None, "v1", "ok",
-                  json.dumps(ry, ensure_ascii=False)))
-    conn.commit()
-    conn.close()
-
-    store = Store(db_path)
-    fp_x = judge_fp_of(rx["case"])
-    by_q = {q["qkey"]: q for q in store.questions()}
-    assert set(by_q) == {q_x, q_y}                    # 分叉成两题，旧 qkey 消失
-    assert by_q[q_x]["current_judge_fp"] == fp_x and by_q[q_x]["active"] == 1
-    assert by_q[q_y]["current_judge_fp"] is None and by_q[q_y]["active"] == 0
-    assert by_q[q_y]["first_seen"] == by_q[q_x]["first_seen"] == "2026-10-22T08:00:00"
-    assert store.spec_of(q_x, fp_x) is not None       # 期望在自己的 topic 名下
-    assert store.spec_of(q_y, fp_x) is None
-    assert store.conn.execute("SELECT COUNT(*) c FROM spec_versions WHERE qkey=?",
-                              (q_y,)).fetchone()["c"] == 0
-    a_by_run = {a["run_id"]: a for a in store.answers()}
-    assert a_by_run["r1"]["qkey"] == q_x and a_by_run["r2"]["qkey"] == q_y
-    store.close()
-
-
-def test_v1_upgrade_qkey_fork_current_pointer_follows_its_spec(tmp_path):
-    """M1：旧 qkey 下两份期望（judge_fp 不同、topic 不同）各归各的新 qkey；
-    当前期望指针指向其期望所在的新 qkey，spec_versions 随期望拆分。"""
-    from scoring.items import qkey_of
-    rx = _topic_record("尾款与电放")                  # 期望 1：facts 文本 A、topic X
-    ry = _topic_record("信用证交单", fact_text="电放必须取得托收指示书")  # 期望 2：文本 B、topic Y
-    fp_x, fp_y = judge_fp_of(rx["case"]), judge_fp_of(ry["case"])
-    assert fp_x != fp_y
-
-    db_path = tmp_path / "v1fork2.db"
-    _build_v1_db(db_path, rx)
-    import sqlite3
-    conn = sqlite3.connect(str(db_path))
-    conn.execute("INSERT INTO specs VALUES(?,?,?,?,?)",
-                 ("ec-1#0|" + _old_input_fp(ry["case"]), fp_y,
-                  json.dumps(ry["case"], ensure_ascii=False), "v2", "2026-10-23T09:00:00"))
-    conn.execute("UPDATE questions SET current_judge_fp=?", (fp_y,))   # 当前期望 = 期望 2
-    conn.commit()
-    conn.close()
-
-    store = Store(db_path)
-    q_x, q_y = qkey_of(rx["case"]), qkey_of(ry["case"])
-    assert store.spec_of(q_x, fp_x) is not None and store.spec_of(q_y, fp_y) is not None
-    assert store.current_spec(q_y)[0] == fp_y        # 指针跟着期望 2 走
-    by_q = {q["qkey"]: q for q in store.questions()}
-    assert by_q[q_y]["current_judge_fp"] == fp_y and by_q[q_y]["active"] == 1
-    assert by_q[q_x]["current_judge_fp"] is None and by_q[q_x]["active"] == 0
-    sv = {(r["qkey"], r["judge_fp"]) for r in store.conn.execute(
-        "SELECT qkey, judge_fp FROM spec_versions")}
-    assert sv == {(q_x, fp_x), (q_y, fp_y)}
-    store.close()
+    ingest_run(store, run_dir)
+    a2 = [a for a in store.answers() if a["episode_id"] == "e2"][0]
+    assert a2["persona"] == "ps1" and a2["model"] == "glm-5.3" and a2["tokens_total"] == 9
 
 
 def test_run_without_started_at_falls_back_stably(tmp_path):
@@ -521,6 +450,7 @@ def _scored_answer(store, tmp_path, facts=None):
     """F1（权重 2）、E1（期望，权重 1）、X1 的一段会话，机器全部判定为未决。"""
     from tests.helpers import fact
     case = mk_record()["case"]
+    case.pop("scoring", None)          # 让 mk_record 按新 facts 重算计分块（2:1）
     case["facts"] = facts or [fact("F1", text="甲", weight=2), fact("E1", "expected", "乙"),
                               fact("X1", "forbidden", "禁止")]
     ingest(store, tmp_path, "demo", [mk_record(case=case)])
@@ -577,12 +507,12 @@ def test_human_total_override_and_voiding(store, tmp_path):
                              {"score": 65, "reason": "表述到位，扣分过重"}, "codfish", fp, "c1", POLICY, POLICY_SHA)
     assert c["status"] == "pass" and c["score"] == 65 and c["score_source"] == "human" and c["auto_score"] == 33
     assert store.voided_reviews(a["answer_id"]) == []
-    # 期望修订（judge_fp 变）后人工会话分作废
-    store.conn.execute("UPDATE questions SET current_judge_fp='fp-new' WHERE qkey=?", (a["qkey"],))
+    # 期望修订（standard_fp 变）后人工会话分作废
+    store.conn.execute("UPDATE questions SET current_standard_fp='fp-new' WHERE qkey=?", (a["qkey"],))
     store.conn.execute("INSERT INTO specs SELECT qkey, 'fp-new', spec_json, evalset_version, imported_at"
-                       " FROM specs WHERE qkey=? AND judge_fp=?", (a["qkey"], fp))
+                       " FROM specs WHERE qkey=? AND standard_fp=?", (a["qkey"], fp))
     voided = store.voided_reviews(a["answer_id"])
-    assert any(v["review"]["item_id"] == "@total" and "期望已修订" in v["reason"] for v in voided)
+    assert any(v["review"]["item_id"] == "@total" and "标准已修订" in v["reason"] for v in voided)
 
 
 def test_preview_does_not_write(store, tmp_path):
@@ -626,3 +556,171 @@ def test_spot_sampling_stable_per_answer():
         assert _spot_picked(a, 0.3) == (a in picked)   # 逐段独立、可复现
     assert all(_spot_picked(a, 1.0) for a in ids[:10])
     assert not any(_spot_picked(a, 0.0) for a in ids[:10])
+
+
+
+# ---------------------------------------------------------------- 计分配置与临时权重（doc/17 §3/§5.2）
+
+def test_scoring_plan_md_and_temp_calibers(store, tmp_path):
+    """双口径（doc/17 §5.2）：md 口径来自 case_scoring（导入/入库落库）；临时权重只
+    覆盖权重、不覆盖用途；两种口径 scoring_fp 不同、结论可并存；用途进指纹。"""
+    a, fp = _scored_answer(store, tmp_path)                    # F1(2)/E1(1)/X1，用例 ec-1
+    plan, sfp_md, is_temp = store.scoring_plan("ec-1")
+    assert is_temp is False
+    assert plan["uses"] == {"F1": "score", "E1": "score", "X1": "ref"}
+    assert abs(plan["weights"]["F1"] - 200 / 3) < 1e-3          # 2:1 归一（4 位小数）
+
+    store.recompute_conclusion(a["answer_id"], fp, "c1", POLICY, POLICY_SHA)
+    assert store.conclusion(a["answer_id"], fp, "c1", POLICY_SHA)["status"] == "undecided"
+
+    store.set_temp_weights("ec-1", {"F1": 60, "E1": 30})        # 名义 2:1 → 归一
+    plan2, sfp_temp, is_temp2 = store.scoring_plan("ec-1")
+    assert is_temp2 is True and sfp_temp != sfp_md
+    assert plan2["uses"] == plan["uses"]                        # 用途仍来自 md
+    assert abs(plan2["weights"]["F1"] - 200 / 3) < 1e-3 and abs(plan2["weights"]["E1"] - 100 / 3) < 1e-3
+    store.rescore_cases(["ec-1"], POLICY, POLICY_SHA)
+    # 两种口径的结论同时存在
+    assert store.conclusion(a["answer_id"], fp, "c1", POLICY_SHA, sfp_md) is not None
+    assert store.conclusion(a["answer_id"], fp, "c1", POLICY_SHA, sfp_temp) is not None
+
+    store.temp_weights_use("ec-1", False)                       # 切回 md 口径
+    plan3, sfp3, is_temp3 = store.scoring_plan("ec-1")
+    assert is_temp3 is False and sfp3 == sfp_md
+    assert store.temp_weights("ec-1")["unknown"] == []          # 条目一致
+    store.clear_temp_weights("ec-1")
+    assert store.temp_weights("ec-1") is None
+    _, sfp4, _ = store.scoring_plan("ec-1")
+    assert sfp4 == sfp_md
+
+
+def test_temp_weights_group_normalization_matches_md(store, tmp_path):
+    """P2 回归：临时权重按「组 = 一个计分单位」归一，组内成员得到同一百分比，
+    与 md 编译口径一致。"""
+    from tests.helpers import fact
+    case = dict(mk_record()["case"])
+    case.pop("scoring", None)
+    case["facts"] = [fact("F1", text="甲", group="G1"), fact("F2", text="乙", group="G1"),
+                     fact("E1", "expected", "丙")]
+    ingest(store, tmp_path, "demo", [mk_record(case=case)])
+    cid = store.questions()[0]["case_id"]
+    store.set_temp_weights(cid, {"F1": 30, "F2": 30, "E1": 40})
+    tw = store.temp_weights(cid)["weights"]
+    # 组内取最大 30 作为一个单位，加 E1 40 → 30/70、30/70、40/70
+    assert tw["F1"] == tw["F2"] == pytest.approx(42.8571)
+    assert tw["E1"] == pytest.approx(57.1429)
+    plan, _, _ = store.scoring_plan(cid)
+    assert plan["weights"]["F1"] == plan["weights"]["F2"] == pytest.approx(42.8571)
+
+
+def test_case_scoring_imported_at_only_on_change(store, tmp_path):
+    """P2 回归：weights_touched_after 依赖 imported_at，内容未变的重复导入不得刷新它。"""
+    ingest(store, tmp_path, "demo", [mk_record()])
+    cid = "ec-1"
+    block = store.case_scoring(cid)
+    with store.lock, store.conn:
+        store.conn.execute("UPDATE case_scoring SET imported_at='2000-01-01T00:00:00' WHERE case_id=?",
+                           (cid,))
+    store._register_case_scoring(cid, block)                    # 同内容
+    assert store.conn.execute("SELECT imported_at FROM case_scoring WHERE case_id=?",
+                              (cid,)).fetchone()["imported_at"] == "2000-01-01T00:00:00"
+    changed = {**block, "items": {**block.get("items", {}), "E9": {"use": "score", "weight": 1.0}}}
+    store._register_case_scoring(cid, changed)                  # 内容变化
+    assert store.conn.execute("SELECT imported_at FROM case_scoring WHERE case_id=?",
+                              (cid,)).fetchone()["imported_at"] != "2000-01-01T00:00:00"
+
+
+def test_set_temp_weights_validation(store, tmp_path):
+    """校验：只收计分条目（X1 默认参考不行）、0–100；保存即刷新缓存列。"""
+    ingest(store, tmp_path, "demo", [mk_record()])
+    q = store.questions()[0]
+    with pytest.raises(StoreError):                             # 参考条目不可调
+        store.set_temp_weights(q["case_id"], {"X1": 50})
+    with pytest.raises(StoreError):                             # 越界
+        store.set_temp_weights(q["case_id"], {"F1": 101})
+    res = store.set_temp_weights(q["case_id"], {"F1": 100})
+    assert res["in_use"] and store.questions()[0]["current_scoring_fp"] == res["scoring_fp"]
+    assert store.current_spec(q["qkey"])[0] == q["current_standard_fp"]   # 不产生新标准
+
+
+def test_weights_touched_after_total(store, tmp_path):
+    """C4：人工总分之后改计分配置 → weights_touched_after 为真（页面提示），人工总分本身仍有效。"""
+    a, fp = _scored_answer(store, tmp_path)
+    store.submit_reviews(a["answer_id"], [{"item_id": "F1", "value": "未提及"}],
+                         {"score": 65, "reason": "到位"}, "codfish", fp, "c1", POLICY, POLICY_SHA)
+    assert store.total_override(store.reviews_for(a["answer_id"]), fp,
+                                store._conversation_sha(a, fp))["score"] == 65
+    assert store.weights_touched_after(a["answer_id"]) is False
+    with store.lock, store.conn:      # 回拨 1 秒，避开同秒比较的时间粒度
+        store.conn.execute("UPDATE reviews SET at='2000-01-01T00:00:00'"
+                           " WHERE answer_id=? AND item_id='@total'", (a["answer_id"],))
+    cid = store.question(a["qkey"])["case_id"]
+    store.set_temp_weights(cid, {"F1": 80, "E1": 20})
+    assert store.weights_touched_after(a["answer_id"]) is True
+    # 人工总分不因计分配置作废（标准与回答未变）
+    assert store.total_override(store.reviews_for(a["answer_id"]), fp,
+                                store._conversation_sha(a, fp))["score"] == 65
+
+
+def test_unassigned_case_skipped(store, tmp_path):
+    """doc/17 §4：计分权重合计 0 → 会话结论 skipped，不进复核队列、不调算子；
+    分配临时权重后恢复正常评测。"""
+    case = mk_record()["case"]
+    case["scoring"] = {"items": {"F1": {"use": "score", "weight": 0.0},
+                                 "X1": {"use": "ref"}}, "unassigned": True}
+    ingest(store, tmp_path, "demo", [mk_record(case=case)])
+    a = store.answers()[0]
+    fp = a["judge_fp_at_run"]
+    _write_verdicts(store, a["answer_id"], fp, "c1", [
+        dict(item_id="F1", value=None, status="undecided"),
+        dict(item_id="X1", kind="forbidden", value=None, status="undecided")])
+    store.rescore(POLICY, POLICY_SHA, current_chain_sha="c1")
+    c = store.conclusion(a["answer_id"], fp, "c1", POLICY_SHA)
+    assert c["status"] == "skipped" and "未分配" in c["reason"]
+    assert store.undecided_items("c1")[1] == 0                  # 不进复核队列
+    assert store.pending_rejudge("c1") == []                    # 不调算子
+    cid = store.question(a["qkey"])["case_id"]
+    store.set_temp_weights(cid, {"F1": 100})
+    store.rescore(POLICY, POLICY_SHA, current_chain_sha="c1")
+    c2 = store.conclusion(a["answer_id"], fp, "c1", POLICY_SHA)
+    assert c2["status"] != "skipped"
+
+# ---------------------------------------------------------------- 执行记录与判定配置命名（命名改造）
+
+def test_run_title_manifest_default_and_rename(store, tmp_path):
+    """runs.title：manifest.title 入库（无标题重导不冲掉已有标题）；默认标题由
+    快照拼「评测集版本 · profile · modes×trials」；rename_run 改名/空白清除。"""
+    snap = {"skills_mode": "default-roots", "evalset": {"version": "v20261026-1"},
+            "modes": ["natural", "forced"], "trials": 2}
+    prof = {"content": {"id": "eline-glm53-defaultroots@glm-5.3-low", "routing": {}}}
+    ingest(store, tmp_path, "t1", [mk_record()])                    # make_run 缺省快照：无版本无 profile
+    rid = store.runs()[0]["run_id"]
+    assert store.runs()[0]["title"] is None
+    assert store.run_labels()[rid] == "? · ?"
+
+    ingest(store, tmp_path, "t1", [mk_record()],
+           manifest={"title": " 基线-glm53low ", "profile": prof, "snapshot": snap})
+    assert store.runs()[0]["title"] == "基线-glm53low"
+    ingest(store, tmp_path, "t1", [mk_record()],
+           manifest={"title": None, "profile": prof, "snapshot": snap})   # 无标题重导 → 保留
+    assert store.runs()[0]["title"] == "基线-glm53low"
+    assert store.run_labels()[rid] == "基线-glm53low"
+
+    store.rename_run(rid, "修订验证-021")
+    assert store.run_labels()[rid] == "修订验证-021"
+    store.rename_run(rid, "   ")                                     # 空白 = 清除 → 回默认拼接
+    assert store.run_labels()[rid] == "v20261026-1 · eline-glm53-defaultroots@glm-5.3-low · natural+forced×2"
+    with pytest.raises(StoreError):
+        store.rename_run("no-such", "x")
+
+
+def test_rename_chain(store):
+    """判定配置命名：注册 → 改名 → 空白清除（未命名）；chain_sha 不变；未知链报错。"""
+    sha = "ab12cd34"
+    store.register_chain(sha, "规则", ["keyword@1"])
+    assert store.chains()[0]["name"] == "规则"
+    store.rename_chain(sha, "规则+llm-v2")
+    assert store.chains()[0]["name"] == "规则+llm-v2" and store.chains()[0]["chain_sha"] == sha
+    store.rename_chain(sha, "")
+    assert store.chains()[0]["name"] is None
+    with pytest.raises(StoreError):
+        store.rename_chain("no-such", "x")

@@ -8,16 +8,115 @@ import json
 import math
 from collections import defaultdict
 
-from .policy import EpisodeVerdict, Policy
+from .rules import DEFAULT_METHOD, EpisodeVerdict, Method, Rules
 
-# 答案的比较属性（§4.2，R3 修订后分三类）：
+# 答案的比较属性（§4.2，R3 修订后分三类；doc/18 §3 增 persona/tools）：
 # - 重复采样（trial、run）：默认不限，无需声明——它们是采样标识，不是比较条件
-# - 处理条件（profile、model、mode、skills_base、evalset_version）：必须一致，
+# - 处理条件（profile、model、mode、skills_base、evalset_version、persona）：必须一致，
 #   或作为比较轴，或显式固定 / 声明不限
 # - 不可比较（skills_mode）：必须一致，不能作轴、不能不限
-ATTRS = ("profile", "model", "mode", "trial", "skills_mode", "skills_base", "evalset_version", "run")
+# - 观测字段（tools，answers.tools_sha）：可作轴；不作轴时不按不一致拦截（旧 run 无观测
+#   是常态），真实漂移（多个非空取值）只告警——生效工具的变化由 tools 轴显式对比
+ATTRS = ("subject", "model", "effort", "agent", "persona", "tools", "skills_mode", "skills_base",
+         "mode", "trial", "evalset_version", "run")
 SAMPLING_ATTRS = frozenset({"trial", "run"})
-DERIVED_ATTR = {"profile": "model", "model": "profile"}   # 互为派生：一个作轴，另一个自动放行
+# subject 是被测配置整指纹（doc/15 §3.1 + doc/18 §2.1）；model/effort/agent/persona/
+# skills_base/skills_mode 是它的拆字段——一个作轴，其余自动放行（拆字段作轴时 subject
+# 整体随之放行；persona 是拆字段、tools 是观测字段，二者作轴也放行 subject，但
+# DERIVED_ATTR 不加新键：persona↔subject 会覆盖现有 subject→model，且告警文案会错位）
+SUBJECT_FIELDS = ("model", "effort", "agent", "persona", "skills_base", "skills_mode")
+DERIVED_ATTR = {"subject": "model", "model": "subject",
+                "effort": "subject", "agent": "subject",
+                "skills_base": "subject", "skills_mode": "subject"}
+
+# 小样本阈值（doc/18 §8）：只影响展示标注，不进任何指纹
+SMALL_SAMPLE_N = 30
+
+
+def follows(axis: str) -> set[str]:
+    """作轴后自动放行的属性（派生/同源）。"""
+    out = {axis}
+    if axis == "subject":
+        out |= set(SUBJECT_FIELDS)
+    elif axis in DERIVED_ATTR:
+        out.add(DERIVED_ATTR[axis])
+    elif axis in ("persona", "tools"):
+        out.add("subject")
+    return out
+
+
+# ---------------------------------------------------------------- 非 ATTR subject 字段检查（doc/18 §3）
+
+# subject 放行后仍需显式检查的配置面（不属于 ATTRS，被 subject 豁免静默带过）：
+# plugins_sha 按轴放行（见 subject_extra_check）；routing/skill_tool 直接改变会话行为，
+# 不一致拦截；model_provider/dsh_profile 是名称性字段（效果已由 model 与 eline 内容
+# 承载），不一致只告警。subject 自身作轴（或作 Shapley 因子）时整体跳过——
+# subject 整体就是用来跨这些字段做对比的（routing A/B 的出路）。
+WARN_SUBJECT_FIELDS = ("model_provider", "dsh_profile")
+
+
+def _subject_fields_of(row: dict) -> dict:
+    try:
+        s = json.loads(row.get("subject_json") or "{}")
+        return s if isinstance(s, dict) else {}
+    except (json.JSONDecodeError, TypeError):
+        return {}
+
+
+def _sub_val(s: dict, f: str) -> str:
+    v = s.get(f)
+    if isinstance(v, (dict, list)):
+        return json.dumps(v, ensure_ascii=False, sort_keys=True)
+    return "—" if v is None else str(v)
+
+
+def subject_extra_check(rows: list[dict], axes: set[str]) -> tuple[dict, list[str]]:
+    """非 ATTR subject 字段一致性检查（compare 与 shapley 共用，doc/18 §3）。
+
+    axes：作轴的属性集合（compare 单轴；shapley 为因子集），含 subject 时跳过。
+    plugins_sha：tools 作轴时跨轴值允许不同（工具增减本意）、同一轴值内必须一致
+    （同轴值内 tools_sha 相同而 plugins_sha 不同 = 变的是不暴露工具的集成代码）；
+    其余轴下必须一致。行缺 subject_json（测试行/旧查询）时跳过该行。"""
+    if "subject" in axes:
+        return {}, []
+    cache: dict[str, dict] = {}                    # 同一 run 的 subject_json 只解析一次
+
+    def fields_of(r: dict) -> dict:
+        key = r.get("subject_json")
+        if key not in cache:
+            try:
+                v = json.loads(key or "{}")
+                cache[key] = v if isinstance(v, dict) else {}
+            except (json.JSONDecodeError, TypeError):
+                cache[key] = {}
+        return cache[key]
+
+    have = [(r, s) for r in rows if (s := fields_of(r))]
+    if not have:
+        return {}, []
+    blocked: dict[str, list[str]] = {}
+    warns: list[str] = []
+    if "tools" in axes:
+        by_tv: dict[str, set[str]] = defaultdict(set)
+        for r, s in have:
+            by_tv[attr_value(r, "tools")].add(_sub_val(s, "plugins_sha"))
+        bad = {tv: sorted(vs) for tv, vs in by_tv.items() if len(vs) > 1}
+        if bad:
+            blocked["plugins_sha"] = [f"轴值 {tv} 内不一致：{'、'.join(vs)}"
+                                      for tv, vs in sorted(bad.items())]
+    else:
+        vs = {_sub_val(s, "plugins_sha") for _, s in have}
+        if len(vs) > 1:
+            blocked["plugins_sha"] = sorted(vs)
+    for f in ("routing", "skill_tool"):
+        vs = {_sub_val(s, f) for _, s in have}
+        if len(vs) > 1:
+            blocked[f] = sorted(vs)
+    for f in WARN_SUBJECT_FIELDS:
+        vs = {_sub_val(s, f) for _, s in have}
+        if len(vs) > 1:
+            warns.append(f"{f} 不一致：{'、'.join(sorted(vs))}")
+    return blocked, warns
 
 
 # ---------------------------------------------------------------- 区间
@@ -35,8 +134,8 @@ def wilson(passes: int, total: int, z: float = 1.96) -> tuple[float, float]:
 
 # ---------------------------------------------------------------- 出口 1/2：能力与归因
 
-def ability_view(verdicts: list[EpisodeVerdict], policy: Policy) -> dict:
-    """dim × mode 的通过率与前提成立率（Wilson 区间）；headline 由 policy 决定。"""
+def ability_view(verdicts: list[EpisodeVerdict], rules: Rules, method: Method | None = None) -> dict:
+    """dim × mode 的通过率与前提成立率（Wilson 区间）；headline 由快照测法决定。"""
     cells: dict[tuple, list[EpisodeVerdict]] = defaultdict(list)
     for v in verdicts:
         cells[(v.dim, v.mode)].append(v)
@@ -62,9 +161,10 @@ def ability_view(verdicts: list[EpisodeVerdict], policy: Policy) -> dict:
             "invalid": sum(v.status == "invalid" for v in vs),
             "undecided": sum(v.status == "undecided" for v in vs),
             "error": sum(v.status == "error" for v in vs),
+            "skipped": sum(v.status == "skipped" for v in vs),   # 权重未分配（doc/17 §4）
             "pass_direct": rate(direct),
             "pass_after_ask": rate(after),
-            "headline": policy.headline(dim) == mode,
+            "headline": (method or DEFAULT_METHOD).headline(dim) == mode,
         }
     return out
 
@@ -102,12 +202,23 @@ def model_label(row: dict) -> str:
 
 
 def attr_value(row: dict, name: str) -> str:
-    if name == "profile":
-        return str(row.get("profile_id") or "?")
+    if name in ("subject", "profile"):          # profile 为旧名别名（旧链接兼容）
+        return str(row.get("subject_fp") or row.get("profile_id") or "?")
     if name == "model":
-        return model_label(row)
+        return str(row.get("model") or model_label(row))
+    if name == "effort":
+        return str(row.get("reasoning_effort") or "?")
+    if name == "agent":
+        return str(row.get("agent") or "?")
+    if name == "persona":                        # persona_sha 落 answers.persona（doc/18 §2.2）
+        return str(row.get("persona") or "?")
+    if name == "tools":                          # 观测字段：轴名与列名不同（doc/18 §2.2）
+        return str(row.get("tools_sha") or "?")
     if name == "run":
         return str(row.get("run_id"))
+    if name == "evalset_version":
+        from .items import version_label
+        return version_label(row.get(name))
     return str(row.get(name))
 
 
@@ -217,8 +328,11 @@ def _axis_selection(rows: list[dict], axis: str, fixes: dict[str, str], anys: se
         raise ValueError(f"未知比较属性：{unknown}")
 
     sel = [r for r in rows if all(attr_value(r, k) == v for k, v in fixes.items())]
-    others = [a for a in ATTRS if a != axis and a not in fixes and a not in anys
-              and a not in SAMPLING_ATTRS and a != DERIVED_ATTR.get(axis)]
+    follow = follows(axis)
+    # tools 是观测字段（doc/18 §3）：不作轴时无观测（"?"）是旧 run 常态，不按不一致拦截；
+    # 多个非空取值才是工具清单真实漂移，只告警
+    others = [a for a in ATTRS if a not in follow and a not in fixes and a not in anys
+              and a not in SAMPLING_ATTRS and a != "tools"]
     inconsistent = {a: sorted({attr_value(r, a) for r in sel}) for a in others
                     if len({attr_value(r, a) for r in sel}) > 1}
     if inconsistent:
@@ -226,6 +340,22 @@ def _axis_selection(rows: list[dict], axis: str, fixes: dict[str, str], anys: se
                               + "；".join(f"{k}={v}" for k, v in inconsistent.items()))
     axis_values = sorted({attr_value(r, axis) for r in sel})
     warnings: list[str] = []
+    if "tools" not in follow and "tools" not in fixes and "tools" not in anys:
+        tvs = {attr_value(r, "tools") for r in sel} - {"?"}
+        if len(tvs) > 1:
+            warnings.append(f"工具清单观测不一致（{sorted(tvs)}）：同一选数内生效工具发生变化")
+    # 观测/配置轴缺值拦截（doc/18 §3）："?" 不构成可对比的轴值
+    if axis in ("persona", "tools") and "?" in axis_values:
+        hint = ("旧 run 无工具观测，tools 轴只对新 run 可用" if axis == "tools"
+                else "persona 取不到配置（bundle/缺失），persona 轴不可用")
+        blocked = blocked or f"{axis} 轴遇到无取值的答案：{hint}"
+    # 非 ATTR subject 字段检查（doc/18 §3）：subject 作轴时跳过（跨字段对比的出路）
+    if not blocked and axis != "subject":
+        extra_blocked, extra_warns = subject_extra_check(sel, {axis})
+        if extra_blocked:
+            blocked = ("被测配置的非轴字段不一致："
+                       + "；".join(f"{k}={v}" for k, v in extra_blocked.items()))
+        warnings.extend(extra_warns)
     if not blocked and axis in DERIVED_ATTR:
         other = DERIVED_ATTR[axis]
         by_axis: dict[str, set[str]] = defaultdict(set)
@@ -353,16 +483,14 @@ def quality_from_db(store, rows: list[dict], chain_sha: str) -> dict:
 
 import random
 
-# 被测配置：会话分聚合的分组建（mode 不进键——headline 按维度各取一个干预）
-CONFIG_ATTRS = ("profile", "model", "skills_mode", "skills_base", "evalset_version")
-
-
+# 被测配置：会话分聚合的分组建 = subject_fp 整指纹（doc/15 §3.6；评测集版本已退出
+# 配置身份——同一被测配置跨快照的分数自动合并）。标签按指纹差异属性拼（serve 侧）。
 def config_value(row: dict) -> tuple:
-    return tuple(attr_value(row, a) for a in CONFIG_ATTRS)
+    return (attr_value(row, "subject"),)
 
 
 def config_label(row: dict) -> str:
-    return str(row.get("profile_id") or "?")
+    return str(row.get("subject_fp") or row.get("profile_id") or "?")
 
 
 def _bootstrap(values: list[float], stat, b: int = 1000, seed: int = 20261023) -> tuple[float, float]:
@@ -374,9 +502,27 @@ def _bootstrap(values: list[float], stat, b: int = 1000, seed: int = 20261023) -
     return round(stats[int(0.025 * b)], 1), round(stats[min(b - 1, int(0.975 * b))], 1)
 
 
-def _headline_rows(rows: list[dict], policy) -> list[dict]:
-    """只取各维度主口径（headline_mode）的会话。"""
-    return [r for r in rows if r["mode"] == policy.headline(r["dim"] or "?")]
+def contrib_scale(contributions: list[dict]) -> float:
+    """组件贡献图的对称刻度：要同时盖住点估计和 95% 区间，否则区间线会画到轨道外。"""
+    vals = [abs(float(c[k])) for c in contributions if c.get("delta") is not None
+            for k in ("delta", "lo", "hi") if c.get(k) is not None]
+    return max(vals, default=0.0) or 1.0
+
+
+def formal_rows(rows: list[dict]) -> list[dict]:
+    """正式会话（doc/15 §3.2 C5）：诊断执行（runs.diagnostic）的会话不进分数，
+    只在对比页的诊断视图里看。"""
+    return [r for r in rows if not r.get("diagnostic")]
+
+
+def diagnostic_rows(rows: list[dict]) -> list[dict]:
+    return [r for r in rows if r.get("diagnostic")]
+
+
+def _headline_rows(rows: list[dict], method: Method | None = None) -> list[dict]:
+    """只取各维度主口径（快照测法 modes，原 headline_mode）的会话。"""
+    m = method or DEFAULT_METHOD
+    return [r for r in rows if r["mode"] == m.headline(r["dim"] or "?")]
 
 
 def _unsettled(r: dict) -> bool:
@@ -388,7 +534,7 @@ def _unsettled(r: dict) -> bool:
 
 
 def _select_mode_per_qkey(sel: list[dict], axis: str, base: str, target: str,
-                          policy: Policy) -> tuple[list[dict], list[dict]]:
+                          method: Method | None = None) -> tuple[list[dict], list[dict]]:
     """mode 未固定且不作轴时的逐题口径选择（§6.3 只取 headline_mode）：
     同一 qkey 两侧都有 headline_mode 会话 → 只取主口径；两侧只有同一个别的 mode →
     按该 mode 比（不放走可比的自然数据）；两侧 mode 不同 → 该题不进比较。
@@ -407,7 +553,7 @@ def _select_mode_per_qkey(sel: list[dict], axis: str, base: str, target: str,
             out.extend(rs)                     # 单侧题：交给既有「仅单侧」排除
             continue
         b_rs = by[(q, base)]
-        h = policy.headline(b_rs[0]["dim"] or "?")
+        h = (method or DEFAULT_METHOD).headline(b_rs[0]["dim"] or "?")
         modes = {a: {r["mode"] for r in by[(q, a)]} for a in (base, target)}
         if all(h in ms for ms in modes.values()):
             mode = h
@@ -420,13 +566,14 @@ def _select_mode_per_qkey(sel: list[dict], axis: str, base: str, target: str,
     return out, excluded
 
 
-def question_scores(rows: list[dict], policy, headline: bool = True) -> dict[str, dict]:
+def question_scores(rows: list[dict], rules: Rules, method: Method | None = None,
+                   headline: bool = True) -> dict[str, dict]:
     """题目分（§6.3）：同一配置下有确定会话分的会话平均；有未决被排除时标临时。
     输入 rows 应已限到一个配置（config_value 一致）。headline=False 供比较用
     （比较两侧本就被轴限定，mode 轴的 natural 侧不能被 ec 主口径滤掉）。"""
     out: dict[str, dict] = {}
     by_q: dict[str, list[dict]] = defaultdict(list)
-    sel = _headline_rows(rows, policy) if headline else rows
+    sel = _headline_rows(rows, method) if headline else rows
     for r in sel:
         by_q[r["qkey"]].append(r)
     for qkey, rs in by_q.items():
@@ -437,6 +584,7 @@ def question_scores(rows: list[dict], policy, headline: bool = True) -> dict[str
             "provisional": any(_unsettled(r) for r in rs),
             "undecided": sum(r["c_status"] == "undecided" for r in rs),
             "invalid": sum(r["c_status"] == "invalid" for r in rs),
+            "skipped": sum(r["c_status"] == "skipped" for r in rs),
             "pending": sum(r["c_status"] is None for r in rs),
             "dim": rs[0]["dim"] or "?", "case_id": rs[0]["case_id"],
             "rewrite": rs[0]["rewrite"], "uid": rs[0]["uid"],
@@ -444,19 +592,20 @@ def question_scores(rows: list[dict], policy, headline: bool = True) -> dict[str
     return out
 
 
-def case_scores(rows: list[dict], policy, headline: bool = True) -> dict[str, dict]:
+def case_scores(rows: list[dict], rules: Rules, method: Method | None = None,
+                headline: bool = True) -> dict[str, dict]:
     """用例分（§6.3）：用例内各题目分平均；诱导变体（exclude_rewrites）不计入；
     没有确定会话分的题目进体检（all_unscored）不进用例分。"""
-    qs = question_scores(rows, policy, headline=headline)
+    qs = question_scores(rows, rules, method=method, headline=headline)
     by_case: dict[str, dict[str, dict]] = defaultdict(dict)
     for qkey, q in qs.items():
         by_case[q["case_id"]][qkey] = q
     out: dict[str, dict] = {}
     for case, members in by_case.items():
         counted = [q for q in members.values()
-                   if q["rewrite"] not in policy.score.exclude_rewrites and q["score"] is not None]
+                   if q["rewrite"] not in rules.aggregate.scored_rewrites_exclude and q["score"] is not None]
         all_unscored = [q["uid"] for qid, q in sorted(members.items())
-                        if q["rewrite"] not in policy.score.exclude_rewrites and q["score"] is None]
+                        if q["rewrite"] not in rules.aggregate.scored_rewrites_exclude and q["score"] is None]
         out[case] = {
             "score": round(sum(q["score"] for q in counted) / len(counted), 1) if counted else None,
             "n": len(counted), "questions": len(members),
@@ -467,13 +616,51 @@ def case_scores(rows: list[dict], policy, headline: bool = True) -> dict[str, di
     return out
 
 
-def dimension_scores(rows: list[dict], policy, headline: bool = True) -> dict[str, dict]:
+def case_health(rows: list[dict], cases: dict[str, dict] | None = None) -> dict[str, list[str]]:
+    """用例体检标记（§5.4）：变体泄露嫌疑、全部采样无效、注入 found>1、
+    前提不成立、forced 前提成立率偏低。一次扫描，用例页与用例详情共用。"""
+    leak, inj, invalid, skipped = set(), set(), set(), set()
+    forced: dict[str, list[str]] = defaultdict(list)
+    for r in rows:
+        cid = r["case_id"]
+        if json.loads(r.get("variant_leak_json") or "[]"):
+            leak.add(cid)
+        if r.get("injection_found_gt1"):
+            inj.add(cid)
+        if r["c_status"] == "invalid":
+            invalid.add(cid)
+        if r["c_status"] == "skipped":
+            skipped.add(cid)
+        if r["mode"] == "forced" and r["c_status"]:
+            forced[cid].append(r["c_status"])
+    out: dict[str, list[str]] = {}
+    for cid in {r["case_id"] for r in rows}:
+        flags = []
+        if cid in leak:
+            flags.append("变体泄露嫌疑")
+        if (cases or {}).get(cid, {}).get("all_unscored"):
+            flags.append("全部采样无效")
+        if cid in inj:
+            flags.append("注入 found>1")
+        if cid in invalid:
+            flags.append("前提不成立")
+        if cid in skipped:
+            flags.append("权重未分配（跳过评测）")
+        sts = forced.get(cid) or []
+        if len(sts) >= 2 and sts.count("invalid") / len(sts) > 0.5:
+            flags.append("forced 前提成立率偏低")
+        out[cid] = flags
+    return out
+
+
+def dimension_scores(rows: list[dict], rules: Rules, method: Method | None = None,
+                     headline: bool = True) -> dict[str, dict]:
     """维度分（§6.3）：dimension_unit=case 按用例分平均（question 按题目分）；
     95% 区间按用例（题目）自助法；维度临时 = 其下任一会话未决被排除。"""
-    unit = policy.score.dimension_unit
-    cs = case_scores(rows, policy, headline=headline)
-    qs = question_scores(rows, policy, headline=headline)
-    _rows_h = _headline_rows(rows, policy) if headline else rows
+    unit = rules.aggregate.dimension_unit
+    cs = case_scores(rows, rules, method=method, headline=headline)
+    qs = question_scores(rows, rules, method=method, headline=headline)
+    _rows_h = _headline_rows(rows, method) if headline else rows
     provisional_dims = {r["dim"] or "?" for r in _rows_h if _unsettled(r)}
     groups: dict[str, list[float]] = defaultdict(list)
     for case, c in cs.items():
@@ -482,7 +669,7 @@ def dimension_scores(rows: list[dict], policy, headline: bool = True) -> dict[st
     if unit == "question":
         groups = defaultdict(list)
         for q in qs.values():
-            if q["rewrite"] not in policy.score.exclude_rewrites and q["score"] is not None:
+            if q["rewrite"] not in rules.aggregate.scored_rewrites_exclude and q["score"] is not None:
                 groups.setdefault(q["dim"], []).append(q["score"])
     meta: dict[str, dict] = {}
     for dim, vals in groups.items():
@@ -495,10 +682,10 @@ def dimension_scores(rows: list[dict], policy, headline: bool = True) -> dict[st
     return meta
 
 
-def composite(dims: dict[str, dict], policy, known_dims: set[str] | None = None) -> dict:
+def composite(dims: dict[str, dict], rules: Rules, known_dims: set[str] | None = None) -> dict:
     """综合分（§6.3）：Σ 维度权重 × 维度分 / Σ 权重；缺已知维度按已有归一并标不完整；
     任一参与维度临时则综合分临时。"""
-    weights = policy.score.dimensions
+    weights = rules.aggregate.dimensions
     present = {d: v for d, v in dims.items() if v.get("score") is not None}
     if not present:
         return {"score": None, "complete": False, "provisional": False, "parts": {}}
@@ -514,17 +701,17 @@ def composite(dims: dict[str, dict], policy, known_dims: set[str] | None = None)
     }
 
 
-def score_summary(rows: list[dict], policy) -> dict:
+def score_summary(rows: list[dict], rules: Rules, method: Method | None = None) -> dict:
     """一个配置的完整分数表（题目 / 用例 / 维度 / 综合分）。"""
-    return {"questions": question_scores(rows, policy),
-            "cases": case_scores(rows, policy),
-            "dims": dimension_scores(rows, policy)}
+    return {"questions": question_scores(rows, rules, method=method),
+            "cases": case_scores(rows, rules, method=method),
+            "dims": dimension_scores(rows, rules, method=method)}
 
 
-def _side_metrics(rows: list[dict], qkeys: set[str], policy) -> dict:
+def _side_metrics(rows: list[dict], qkeys: set[str], rules: Rules) -> dict:
     sub = [r for r in rows if r["qkey"] in qkeys]
-    dims = dimension_scores(sub, policy, headline=False)
-    return {"dims": dims, "composite": composite(dims, policy, known_dims=set(dims))}
+    dims = dimension_scores(sub, rules, headline=False)
+    return {"dims": dims, "composite": composite(dims, rules, known_dims=set(dims))}
 
 
 def _dim_delta(cs: list[str], dim: str, per_case: dict, base: str, target: str) -> float:
@@ -541,9 +728,10 @@ def _dim_delta(cs: list[str], dim: str, per_case: dict, base: str, target: str) 
     return side(target) - side(base)
 
 
-def compare_scores(rows: list[dict], axis: str, base: str, target: str, policy,
-                   fixes: dict[str, str] | None = None, anys: tuple[str, ...] | set[str] = (),
-                   run_order: dict[str, int] | None = None) -> dict:
+def compare_scores(rows: list[dict], axis: str, base: str, target: str, rules: Rules,
+                   method: Method | None = None, fixes: dict[str, str] | None = None,
+                   anys: tuple[str, ...] | set[str] = (),
+                   run_order: dict[str, int] | None = None, delta: float = 10.0) -> dict:
     """分数对比（doc/10 §5.5）：放行规则沿用 compare_axis（_axis_selection）；
     轴不是 mode 且 mode 未固定时按 §6.3 主口径逐题取数（_select_mode_per_qkey），
     与用例页综合分同口径，且同一 qkey 的 natural 与 forced 不混算。两侧在共有题目上
@@ -560,10 +748,10 @@ def compare_scores(rows: list[dict], axis: str, base: str, target: str, policy,
         return {**info, "base": base, "target": target, "matrix": {}}
     if base not in axis_values or target not in axis_values:
         raise ValueError(f"基线/对照必须是轴上的取值：{axis_values}")
-    sel, mode_excluded = (_select_mode_per_qkey(sel_all, axis, base, target, policy)
+    sel, mode_excluded = (_select_mode_per_qkey(sel_all, axis, base, target, method)
                           if mode_select else (sel_all, []))
     sides = {av: [r for r in sel if attr_value(r, axis) == av] for av in (base, target)}
-    qs = {av: question_scores(sides[av], policy, headline=False) for av in sides}
+    qs = {av: question_scores(sides[av], rules, headline=False) for av in sides}
     shared = {q for q in set(qs[base]) & set(qs[target])
               if qs[base][q]["score"] is not None and qs[target][q]["score"] is not None}
     excluded = list(mode_excluded)
@@ -576,7 +764,7 @@ def compare_scores(rows: list[dict], axis: str, base: str, target: str, policy,
     wires = anchor_tripwires(sel_all, run_order)
     tripwires = {t["qkey"] for t in wires}
 
-    metrics = {av: _side_metrics(sides[av], shared, policy) for av in sides}
+    metrics = {av: _side_metrics(sides[av], shared, rules) for av in sides}
     cases = sorted({case_of[q] for q in shared})
     # 每侧每用例各维度预聚合成 (Σ分, 条数)：重采样按重数重复计入（P1：重复抽中的
     # 用例要重复计），自助法每步只做查表累加
@@ -595,7 +783,7 @@ def compare_scores(rows: list[dict], axis: str, base: str, target: str, policy,
     base_c = metrics[base]["composite"]["score"]
     target_c = metrics[target]["composite"]["score"]
     # 综合分差按两侧维度差加权平均（§6.4 公式），不用已舍入综合分相减（避免 76.8−73.9=2.9 的舍入差）
-    weights = policy.score.dimensions
+    weights = rules.aggregate.dimensions
     shared_dims = [d for d in set(metrics[base]["dims"]) & set(metrics[target]["dims"])
                    if metrics[base]["dims"][d].get("score") is not None
                    and metrics[target]["dims"][d].get("score") is not None]
@@ -638,13 +826,55 @@ def compare_scores(rows: list[dict], axis: str, base: str, target: str, policy,
         if b is None or t is None:
             continue
         d = round(t - b, 1)
-        if abs(d) > policy.score.compare_delta or q in tripwires:
+        if abs(d) > delta or q in tripwires:
             questions.append({"qkey": q, "uid": qs[base][q]["uid"], "case_id": case_of[q], "dim": dim_of[q],
                               "base": b, "target": t, "delta": d, "anchor": q in tripwires})
     questions.sort(key=lambda x: -abs(x["delta"]))
+
+    # 成本差（doc/18 §5）：同题配对差的中位数作点估计，区间沿用同一批重采样
+    # （_bootstrap 固定种子按位置抽样，同一 cases 序列 → 与分数差抽到的样本一致）
+    def _side_cost(side_rows: list[dict]) -> dict[str, tuple[float, float]]:
+        acc: dict[str, list[tuple[float, float]]] = defaultdict(list)
+        for r in side_rows:
+            if r.get("tokens_total") is not None:
+                acc[r["qkey"]].append((r["tokens_total"], r.get("duration_ms") or 0))
+        return {q: (sum(t for t, _ in v) / len(v), sum(d for _, d in v) / len(v))
+                for q, v in acc.items()}
+
+    def _median(xs: list[float]) -> float | None:
+        if not xs:
+            return None
+        ys = sorted(xs)
+        n = len(ys)
+        return ys[n // 2] if n % 2 else (ys[n // 2 - 1] + ys[n // 2]) / 2
+
+    cost: dict[str, dict] = {}
+    cb, ct = _side_cost(sides[base]), _side_cost(sides[target])
+    shared_cost = [q for q in shared if q in cb and q in ct]
+    if shared_cost:
+        q_by_case_cost: dict[str, list[str]] = defaultdict(list)
+        for q in shared_cost:
+            q_by_case_cost[case_of[q]].append(q)
+        for label, idx in (("tokens", 0), ("duration", 1)):
+            rel = {q: (ct[q][idx] - cb[q][idx]) / cb[q][idx]
+                   for q in shared_cost if cb[q][idx] and cb[q][idx] > 0}
+            cell = {"base": _median([cb[q][idx] for q in shared_cost]),
+                    "target": _median([ct[q][idx] for q in shared_cost]),
+                    "delta_pct": None, "lo": None, "hi": None}
+            if rel:
+                def stat(cs: list[str]) -> float:
+                    return _median([rel[q] for c in cs for q in q_by_case_cost.get(c, ())]) or 0.0
+                lo, hi = paired(stat)
+                point = _median([rel[q] for q in shared_cost])
+                cell.update(delta_pct=round(point * 100, 1),
+                            lo=round(lo * 100, 1), hi=round(hi * 100, 1))
+            cost[label] = cell
     return {**info, "base": base, "target": target,
             "n_shared": len(shared), "n_shared_cases": len(cases),
+            "small_sample": len(shared) < SMALL_SAMPLE_N,       # doc/18 §8：只影响展示
+            "cost": cost or None,                                # 无成本数据的旧 run 为 None
             "metrics": metrics, "contributions": contributions,
+            "contrib_scale": contrib_scale(contributions),
             "questions": questions, "excluded_qkeys": excluded,
             "anchor_tripwires": wires}
 
@@ -673,7 +903,8 @@ def shapley(cells: dict, factors: list[str]) -> dict:
                       for c, val in sorted(cells.items())}}
 
 
-def shapley_cells(rows: list[dict], factors: list[str], policy: Policy) -> tuple[dict, set[str]]:
+def shapley_cells(rows: list[dict], factors: list[str], rules: Rules,
+                 method: Method | None = None) -> tuple[dict, set[str]]:
     """全因子设计各格的综合分（§6.4）：组件外的处理条件须一致（复用比较轴的一致性
     规则，profile/model 互为派生时另一个放行）；mode 不作组件时逐题按 §6.3 主口径
     选 mode（各格都有 headline_mode 会话取主口径，否则各格同一唯一 mode，再否则
@@ -686,20 +917,32 @@ def shapley_cells(rows: list[dict], factors: list[str], policy: Policy) -> tuple
         raise ValueError(f"未知组件：{unknown}（只能是 {'/'.join(ATTRS)}）")
     if "skills_mode" in factors:
         raise ValueError("skills_mode 不能作组件（跨 mode 对比无效）")
+    for f in ("persona", "tools"):
+        if f in factors and "?" in {attr_value(r, f) for r in rows}:
+            raise ValueError(f"{f} 因子遇到无取值的答案（旧 run 无观测或配置缺失），不能分摊")
     pairs = {}
     for f in factors:
         vals = sorted({attr_value(r, f) for r in rows})
         if len(vals) != 2:
             raise ValueError(f"组件 {f} 需要恰好两个取值（现有 {len(vals)} 个：{vals[:4]}）")
         pairs[f] = vals
-    others = [a for a in ATTRS if a not in factors and a not in SAMPLING_ATTRS
-              and a != "mode"                       # mode 由逐题主口径选择处理，不按不一致拦截
-              and a not in {DERIVED_ATTR.get(f) for f in factors}]
+    # 放行集合 = ∪ follows(f)（doc/18 §3）：persona/tools 无 DERIVED_ATTR 键，作因子时
+    # subject 靠这里放行（原实现只查 DERIVED_ATTR.get(f)，persona 作因子会直接报
+    # 「subject 取值不一致」）；mode 不按不一致拦截（逐题主口径选择处理）
+    follow_all: set[str] = set()
+    for f in factors:
+        follow_all |= follows(f)
+    others = [a for a in ATTRS if a not in follow_all and a not in SAMPLING_ATTRS
+              and a != "tools" and a != "mode"]
     inconsistent = {a: sorted({attr_value(r, a) for r in rows}) for a in others
                     if len({attr_value(r, a) for r in rows}) > 1}
     if inconsistent:
         raise ValueError("组件之外未固定的属性取值不一致："
                          + "；".join(f"{k}={v}" for k, v in inconsistent.items()))
+    extra_blocked, _ = subject_extra_check(rows, set(factors))
+    if extra_blocked:
+        raise ValueError("组件之外的被测配置字段不一致（doc/18 §3）："
+                         + "；".join(f"{k}={v}" for k, v in extra_blocked.items()))
     sel_by_cell: dict[frozenset, list[dict]] = {}
     for i in range(2 ** len(factors)):
         on = frozenset(factors[j] for j in range(len(factors)) if i >> j & 1)
@@ -713,7 +956,7 @@ def shapley_cells(rows: list[dict], factors: list[str], policy: Policy) -> tuple
         if not per_cell_modes or not all(per_cell_modes):
             continue                                    # 某格没有该题 → 不在共有题目集
         dim = next((r["dim"] for sel in sel_by_cell.values() for r in sel if r["qkey"] == q), "?") or "?"
-        h = policy.headline(dim)
+        h = (method or DEFAULT_METHOD).headline(dim)
         if all(h in ms for ms in per_cell_modes):
             keep[q] = h
         elif len(per_cell_modes[0]) == 1 and all(ms == per_cell_modes[0] for ms in per_cell_modes):
@@ -723,21 +966,21 @@ def shapley_cells(rows: list[dict], factors: list[str], policy: Policy) -> tuple
     for on, sel in sel_by_cell.items():
         sub = [r for r in sel if r["qkey"] in shared
                and ("mode" in factors or r["mode"] == keep[r["qkey"]])]
-        dims = dimension_scores(sub, policy, headline=False)
-        cells[on] = composite(dims, policy, known_dims=set(dims)).get("score")
+        dims = dimension_scores(sub, rules, headline=False)
+        cells[on] = composite(dims, rules, known_dims=set(dims)).get("score")
     return cells, shared
 
 
-def judge_agreement(store, chain_sha: str, policy) -> list[dict]:
+def judge_agreement(store, chain_sha: str, rules: Rules) -> list[dict]:
     """判定质量主表（§5.6）：算子 × 条目类型的人工复核数、平均分差、分差 ≤ 10 占比、
     分歧数。机器分 = 显式分 ?? map[结论词]，人工分同；只看有效改判（sha 匹配）。"""
-    m = policy.score.map
+    m = rules.score.map
     from .items import SCALES
     sql = """SELECT v.answer_id, v.item_id, v.kind, v.value AS machine_value, v.score AS machine_score,
              v.source, v.operator, r.value AS review_value, r.score AS review_score, r.review_id
              FROM verdicts v
              JOIN answers a ON a.answer_id = v.answer_id
-             JOIN questions q ON q.qkey = a.qkey AND q.current_judge_fp = v.judge_fp
+             JOIN questions q ON q.qkey = a.qkey AND q.current_standard_fp = v.standard_fp
              JOIN reviews r ON r.answer_id = v.answer_id AND r.item_id = v.item_id
                 AND r.answer_sha = v.answer_sha AND r.item_sha = v.item_sha
              WHERE v.chain_sha = ?"""

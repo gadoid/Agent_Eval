@@ -48,6 +48,8 @@ export interface EvalRow {
   granularity?: string | null
   /** 编译行解析后的注入操作；无注入的用例为空 */
   injections?: InjectionOp[]
+  /** 变体信息（编译行 variant 字段）；仅 variant_index>0 时给出 */
+  variant?: { id?: string; scope?: string; turn?: number | null; rewrite?: string | null }
   /** facts、preconditions、path、evidence 等其余字段留给打分，执行侧原样内嵌进结果行 */
   [key: string]: unknown
 }
@@ -90,6 +92,8 @@ export interface Profile {
   }
   /** web-ui 适配器：驱动 dsh web 服务（独立 DSH_HOME），会话由 web 服务原生落盘，双端天然同步 */
   web?: { home: string; port: number; headless?: boolean }
+  /** 提示词类插件 id（doc/18 §9-1）：列入的进 persona_sha，其余插件进 plugins_sha；缺省 ['persona'] */
+  prompt_plugins?: string[]
   /** isolated 必填：评测基底（生产可见 skill 根），本 run 唯一 skill 来源 */
   skills_roots?: string[]
   /** P0-2 盘点结果（含同名 skill 的生效来源） */
@@ -119,6 +123,10 @@ export interface TurnTrace {
   tokens: TokenUsage
   /** request/header 事件中观测到的模型标识（该版本日志可得；适配器可不填） */
   models?: string[]
+  /** request/header 的生效工具清单与本轮 system/message 系统提示（doc/18 §2.2）。
+   *  每会话一帧、只随第 1 轮出现：会话级观测由 episode-runner 取各轮第一个非空值 */
+  headerTools?: { name: string; description?: unknown; parameters?: unknown }[]
+  systemPrompt?: string
 }
 
 export interface TurnOutcome {
@@ -156,6 +164,8 @@ export interface Observations {
   ask_user?: AskUserSignal
   /** 本轮 request/header 观测到的模型标识；日志无此字段为 null */
   model?: string | null
+  /** 本轮加载的 skill 内容里是否出现注入改写（键为注入 id）；本轮未加载 skill 时为 undefined */
+  injections_observed?: Record<string, boolean>
 }
 
 // ---------------------------------------------------------------- 结果
@@ -196,6 +206,8 @@ export interface EpisodeRecord {
   skills_sha256?: string | null
   /** 注入物化留痕：每条注入的 point/option/rev 与 key 命中次数 */
   injections_applied?: { point: string; option: string; rev: number; found: number }[]
+  /** 注入观测：已加载的 skill 内容里是否含注入改写（各轮取或）；无注入的行不出现 */
+  injection_observed?: Record<string, boolean>
   /** 锚点会话标记（绊线用） */
   anchor?: boolean
   forced_skills: string[]
@@ -210,6 +222,10 @@ export interface EpisodeRecord {
   final_output: string
   /** 各轮加载过的 skill（去重，保留首次出现顺序） */
   loaded_skills: string[]
+  /** 会话级 header 观测（doc/18 §2.2）：生效工具清单指纹与名称；旧记录无此字段（null） */
+  observed_tools?: { sha256: string; names: string[] } | null
+  /** system/message 文本哈希：只做一致性观测，不能当身份（doc/18 §2.2） */
+  system_prompt_sha?: string | null
   usage: { steps: number; tokens: TokenUsage }
   duration_ms: number
   artifacts: { session_log: string | null; session_id: string | null; run_dir: string; session_mirror?: string | null }
@@ -227,6 +243,8 @@ export interface SkippedRow {
 export interface RunManifest {
   schema: number
   run_id: string
+  /** 执行记录标题（--title 命名改造）：纯展示层元数据，run_id 始终是机器身份 */
+  title?: string | null
   started_at: string
   finished_at: string | null
   evalset: { path: string; sha256: string; versions: string[]; rows: number }
@@ -242,6 +260,12 @@ export interface RunManifest {
   skipped: SkippedRow[]
   /** 环境快照（01 第 5 节），run 开始时由工具计算 */
   snapshot?: Record<string, unknown>
+  /** 被测配置指纹（doc/15 §3.1）：runner 计算，scoring 落 runs.subject_*；缺省时 scoring 按 Python 侧回算 */
+  subject?: { subject_fp: string; fields: Record<string, unknown>; incomplete: boolean }
+  /** 诊断执行（doc/15 §3.10）：显式 --modes 时的 run 标记，其会话不进正式分 */
+  diagnostic?: boolean
+  /** 执行所用测法（快照 sidecar）；无测法的旧 dist 为 null */
+  method?: { method_sha: string } | null
   /** 本 run 纳入的锚点 uid（绊线用） */
   anchor_uids?: string[]
   /** dry-run/运行前的成本估算与本 run 实际用量 */
@@ -256,4 +280,8 @@ export interface AdapterCapabilities {
   multiTurn: boolean
   /** 能否把记录的助手回复预置为历史（history: prefill） */
   prefillHistory: boolean
+  /** 能否观测 skill 加载（doc/18 §6）：不能时 skill 路径条目判「不适用」；缺省视为可观测 */
+  observeSkills?: boolean
+  /** 能否观测 tool 调用（doc/18 §6）：不能时工具路径条目判「不适用」；缺省视为可观测 */
+  observeTools?: boolean
 }

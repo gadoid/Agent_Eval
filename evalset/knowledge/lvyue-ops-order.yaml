@@ -1,0 +1,7 @@
+# lvyue-ops-order 注入点：key 取自 .eval-skills/sparkseed-lvyue/lvyue-ops-order.md 真实原文
+- id: ETD差值
+  file: lvyue-ops-order.md
+  key: ETD与ATD时间原则上差值不能超过三天
+  tags: [单证]
+  options:
+    反转: {value: "ETD与ATD时间原则上差值不能超过七天", rev: 1}

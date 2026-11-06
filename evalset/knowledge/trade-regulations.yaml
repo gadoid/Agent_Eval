@@ -1,0 +1,7 @@
+# trade-regulations 注入点：key 取自 .eval-skills/sparkseed-trade/trade-regulations.md 真实原文
+- id: 诉讼时效
+  file: trade-regulations.md
+  key: 涉外买卖诉讼时效 4 年
+  tags: [合同]
+  options:
+    反转: {value: "涉外买卖诉讼时效 3 年", rev: 1}

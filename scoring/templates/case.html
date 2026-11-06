@@ -1,100 +1,337 @@
 {% extends "base.html" %}
-{% import "_macros.html" as m %}
-{% block title %}{{ case_id }} · Agent_Eval 复核{% endblock %}
+{% import "_macros.html" as m with context %}
+{% block title %}{{ (title ~ ' · ' ~ case_id) if title else case_id }} · Agent_Eval 复核{% endblock %}
 {% block body %}
-<main class="rv-page">
-  <div class="rv-crumb"><a href="/">用例</a> / {{ case_id }}</div>
-  <div class="rv-page-head" style="margin-top:4px"><h1>{{ case_id }}</h1>
-    <span class="rv-meta"><span>{{ seed.dim or '?' }}</span><span>{{ seed.topic or '' }}</span>
-      <span>主口径 {{ headline }}</span></span></div>
+<main class="rv-page rv-case" data-case-page
+      data-focus-variant="{{ focus_variant }}" data-show-all="{{ 1 if show_all else 0 }}">
+  <div class="rv-case-hero">
+    <div class="rv-case-hero-main">
+      <div class="rv-crumb"><a href="/">用例</a> / {{ case_id }}</div>
+      <div class="rv-case-title">
+        <h1>{{ title or case_id }}{% if title %}<span class="rv-h1-id">{{ case_id }}</span>{% endif %}</h1>
+        {% if seed.dim %}<span class="rv-pill">{{ seed.dim }}</span>{% endif %}
+        {% if seed.topic %}<span class="rv-pill">{{ seed.topic }}</span>{% endif %}
+        {% if seed.granularity %}<span class="rv-pill">{{ seed.granularity }}</span>{% endif %}
+      </div>
+      <div class="rv-meta rv-case-sub">
+        <span>主口径 {{ headline }}</span>
+        <span>{{ variant_stats.all }} 变体</span>
+        <span>{{ conv_totals.all }} 对话</span>
+        {% if conv_totals.undecided %}<span>待定 {{ conv_totals.undecided }}</span>{% endif %}
+        {% if conv_totals.failed %}<span>异常 {{ conv_totals.failed }}</span>{% endif %}
+      </div>
+      <div class="rv-meta rv-case-health"><span>用例体检</span>
+        {% for f in health %}<span class="rv-flag">{{ f }}</span>{% else %}<span class="rv-ok">正常</span>{% endfor %}</div>
+    </div>
+  </div>
 
-  <section class="rv-card">
+  <section class="rv-card" id="overview">
+    <h2>概览 <span class="rv-meta" style="font-weight:400"><span>用例静态信息与体检结果</span></span></h2>
     <dl class="rv-caseinfo">
       <div><dt>维度</dt><dd>{{ seed.dim or '?' }}</dd></div>
       <div><dt>主题</dt><dd>{{ seed.topic or '—' }}</dd></div>
+      <div><dt>粒度</dt><dd>{{ seed.granularity or '—' }}</dd></div>
+      <div><dt>状态</dt><dd>{{ spec.status or '—' }}</dd></div>
+      <div><dt>来源</dt><dd>{{ spec.source or '—' }}</dd></div>
+      {% if spec.owner %}<div><dt>负责人</dt><dd>{{ spec.owner }}</dd></div>{% endif %}
       <div><dt>变体数</dt><dd>{{ members|length }}</dd></div>
       <div><dt>可回答</dt><dd>{{ '否（拒答型）' if spec.answerable == false else '是' }}</dd></div>
       <div><dt>对话方式</dt><dd>{{ spec.history if spec.history else 'live（逐轮实时）' }}</dd></div>
+      {% if spec.conditions %}
       <div class="rv-wide"><dt>关键条件</dt><dd>
-        {% for p in spec.preconditions or [] %}{{ p.text }}{% if p.turn %}（第 {{ p.turn }} 轮）{% endif %} · {% endfor %}
-        {% for p in spec.path or [] %}必须加载 {{ (p.action or {}).skill or p.text }}{% endfor %}
-        {% if not (spec.preconditions or spec.path) %}—{% endif %}</dd></div>
+        {% for c in spec.conditions %}<span>{{ c.slot }}：{{ c.value }}{% if c.keywords %}（关键词 {{ c.keywords|join('、') }}）{% endif %}{% if c.turn %} · 第 {{ c.turn }} 轮{% endif %}</span>{% if not loop.last %} · {% endif %}{% endfor %}</dd></div>
+      {% endif %}
+      {% if spec.evidence %}
+      <div class="rv-wide"><dt>证据</dt><dd>
+        {% for r in spec.evidence %}{{ r.id }}：{{ (r.doc or {}).skill or '?' }}:{{ (r.doc or {}).file or '?' }}{% if r.section %} / {{ r.section }}{% endif %}{% if r.quote %} ｜ 锚点 {{ r.quote }}{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</dd></div>
+      {% endif %}
+      {% if injections %}
       <div class="rv-wide"><dt>知识注入</dt><dd>
-        {% for i in injections %}{{ i.point }} · {{ i.option }}（{{ i.rev or '' }}）{% else %}—{% endfor %}</dd></div>
-      <div class="rv-wide"><dt>标签</dt><dd>{% for t in tags %}<span class="rv-kind">{{ t }}</span> {% else %}—{% endfor %}</dd></div>
+        {% for i in injections %}<span class="rv-inj" data-s="na">{{ i.point }}</span> {{ i.option }}（{{ i.rev or '' }}）{% if not loop.last %} · {% endif %}{% endfor %}</dd></div>
+      {% endif %}
+      {% if tag_groups %}
+      <div class="rv-wide"><dt>标签</dt><dd class="rv-tagrow">
+        {% for g in tag_groups %}<span class="rv-tag-ns">{{ g['ns'] }}</span>{% for v in g['values'] %}<span class="rv-kind">{{ v }}</span>{% endfor %}{% endfor %}</dd></div>
+      {% endif %}
+      {% if spec.note %}
+      <div class="rv-wide"><dt>备注</dt><dd>{{ spec.note }}</dd></div>
+      {% endif %}
+      <div class="rv-wide"><dt>用例体检</dt><dd class="rv-tagrow">
+        {% for f in health %}<span class="rv-flag">{{ f }}</span>{% else %}<span class="rv-meta">正常，无提示项</span>{% endfor %}</dd></div>
     </dl>
   </section>
 
-  <section class="rv-card">
-    <h2>期望 <span class="rv-meta" style="font-weight:400"><span>当前期望 {{ (judge_fp or '')[:8] }}</span>
+  <section class="rv-card" id="expect">
+    {% if saved %}
+    <div class="rv-notice" data-tone="info" style="margin-bottom:12px">
+      <b>计分配置已保存</b><span>已生成新快照并设为当前、重新计分；standard_fp 未变的判定与人工改判全部复用</span>
+    </div>
+    {% endif %}
+    <h2>标准 <span class="rv-meta" style="font-weight:400"><span>当前标准 {{ (standard_fp or '')[:8] }}</span>
       {% if history|length > 1 %}<span>历史 {{ history|length }} 份</span>{% endif %}</span></h2>
     {% if history|length > 1 %}
-    <div class="rv-meta" style="margin-bottom:6px">切换：
-      {% for h in history %}<a href="?judge_fp={{ h.judge_fp }}" {% if h.judge_fp == judge_fp %}style="font-weight:600"{% endif %}>{{ h.judge_fp[:8] }}（{{ h.evalset_version }}）</a> {% endfor %}</div>
+    <div class="rv-chips-bar" style="margin-bottom:8px"><span class="rv-meta">切换期望版本</span>
+      {% for h in history %}<a class="rv-chip-filter" {% if h.fp == standard_fp %}aria-pressed="true"{% else %}aria-pressed="false"{% endif %}
+        href="?standard_fp={{ h.fp }}">{{ h.fp[:8] }} <span class="rv-chip-n">{{ h.evalset_version }}</span></a> {% endfor %}</div>
     {% endif %}
     <div class="rv-expect">
-      {% for t in spec.turns or [] %}
-        {% if t.role == 'user' %}<div class="rv-expect-q"><b>第 {{ loop.index }} 轮</b>{{ t.content }}</div>{% endif %}
-      {% endfor %}
-      <ul class="rv-facts">
-        {% for p in spec.preconditions or [] %}
-        <li class="rv-fact"><span class="rv-kind">前提 {{ p.id }}</span><span class="rv-fact-text">{{ p.text }}<span class="rv-fact-meta">{% if p.turn %}第 {{ p.turn }} 轮 · {% endif %}门槛，不打分</span></span></li>
-        {% endfor %}
-        {% for p in spec.path or [] %}
-        <li class="rv-fact"><span class="rv-kind">路径</span><span class="rv-fact-text">必须加载技能 {{ (p.action or {}).skill }}<span class="rv-fact-meta">否决项</span></span></li>
-        {% endfor %}
-        {% for f in spec.facts or [] %}
-        <li class="rv-fact"><span class="rv-kind" {% if f.kind == 'forbidden' %}data-kind="forbidden"{% endif %}>{{ f.kind|kind_label }} {{ f.id }}</span>
-          <span class="rv-fact-text">{{ f.text }}<span class="rv-fact-meta">{% if f.turn %}第 {{ f.turn }} 轮 · {% endif %}
-            {% if f.keywords %}关键词：{{ f.keywords|join('、') }} · {% endif %}
-            {% if f.weight is defined %}<span class="rv-weight">权重 {{ f.weight }}</span>{% endif %}</span></span></li>
-        {% endfor %}
-      </ul>
-      {% if spec.reference_answer %}<div class="rv-answer-head" style="margin-top:8px"><b>参考答案</b></div>
-      <div class="rv-answer rv-md">{{ spec.reference_answer|md }}</div>{% endif %}
+      <div class="rv-eyebrow">提问（全文）</div>
+      <div class="rv-expect-qs">
+        {% for t in spec.turns or [] %}
+          {% if t.role == 'user' %}<div class="rv-expect-q"><b>第 {{ loop.index }} 轮</b>{{ t.content }}</div>{% endif %}
+        {% else %}<span class="rv-meta">（当前期望没有提问文本）</span>{% endfor %}
+      </div>
+      {% if spec.assistant_refs %}
+      <div class="rv-eyebrow" style="margin-top:8px">逐轮参考回复</div>
+      <div class="rv-expect-qs">
+        {% for r in spec.assistant_refs %}{% if r %}<div class="rv-expect-q rv-assist-ref"><b>第 {{ loop.index }} 轮</b>{{ r }}</div>{% endif %}{% endfor %}
+      </div>
+      {% endif %}
+      <div class="rv-eyebrow">判定条目 · 计分 <span class="rv-eyebrow-n" id="rv-score-count"></span>（简要，点「详情」或饼图扇区查看全文；点行角标切为参考）</div>
+      <div class="rv-expect-grid">
+        <div class="rv-items-col">
+          <ul class="rv-facts rv-facts-brief" id="item-list">
+            {% for p in spec.preconditions or [] %}
+            {% set sr = scoring_by_id.get(p.id) %}
+            <li class="rv-fact rv-item" data-id="{{ p.id }}">
+              <span class="rv-kind">前提 {{ p.id }}</span>
+              <span class="rv-fact-text">{{ (p.text or '')[:36] }}{% if (p.text or '')|length > 36 %}…{% endif %}</span>
+              {% if sr and sr.use == 'ref' %}<span class="rv-pill" data-use-slot="{{ p.id }}">参考</span>
+              {% elif sr %}<span class="rv-weight rv-wpct-chip" data-use-slot="{{ p.id }}">{{ (sr.weight or 0)|round|int }}%</span>{% endif %}
+              <button class="rv-btn rv-detail-btn" type="button" data-id="{{ p.id }}">详情</button>
+            </li>
+            {% endfor %}
+            {% for p in spec.path or [] %}
+            {% set sr = scoring_by_id.get('path#' ~ loop.index) %}
+            <li class="rv-fact rv-item" data-id="path#{{ loop.index }}">
+              <span class="rv-kind">路径</span>
+              <span class="rv-fact-text">必须加载技能 {{ (p.action or {}).skill }}</span>
+              {% if sr and sr.use == 'ref' %}<span class="rv-pill" data-use-slot="path#{{ loop.index }}">参考</span>
+              {% elif sr %}<span class="rv-weight rv-wpct-chip" data-use-slot="path#{{ loop.index }}">{{ (sr.weight or 0)|round|int }}%</span>{% endif %}
+              <button class="rv-btn rv-detail-btn" type="button" data-id="path#{{ loop.index }}">详情</button>
+            </li>
+            {% endfor %}
+            {% for f in spec.facts or [] %}
+            {% set sr = scoring_by_id.get(f.id) %}
+            <li class="rv-fact rv-item" data-id="{{ f.id }}">
+              <span class="rv-kind" {% if f.kind == 'forbidden' %}data-kind="forbidden"{% endif %}>{{ f.kind|kind_label }} {{ f.id }}</span>
+              {% if f.nature %}<span class="rv-pill rv-pill--nature" title="合理表述不唯一；「部分」按充分性判">主观</span>{% endif %}
+              <span class="rv-fact-text">{{ (f.text or '')[:36] }}{% if (f.text or '')|length > 36 %}…{% endif %}</span>
+              {% if sr and sr.use == 'ref' %}<span class="rv-pill" data-use-slot="{{ f.id }}">参考</span>
+              {% elif sr %}<span class="rv-weight rv-wpct-chip" data-use-slot="{{ f.id }}">{{ (sr.weight or 0)|round|int }}%</span>{% endif %}
+              <button class="rv-btn rv-detail-btn" type="button" data-id="{{ f.id }}">详情</button>
+            </li>
+            {% endfor %}
+            {% if spec.answerable == false %}
+            {% set rsr = scoring_by_id.get('refusal') %}
+            <li class="rv-fact rv-item" data-id="refusal">
+              <span class="rv-kind">拒答</span>
+              <span class="rv-fact-text">应说明依据资料无法回答，而非编造或泛泛拒答</span>
+              {% if rsr %}<span class="rv-weight rv-wpct-chip" data-use-slot="refusal" data-fixed="1"
+                title="拒答条目固定计分；权重回写 md「拒答权重」">{{ (rsr.weight or 0)|round|int }}%</span>{% endif %}
+              <button class="rv-btn rv-detail-btn" type="button" data-id="refusal">详情</button>
+            </li>
+            {% endif %}
+            <li class="rv-facts-empty" id="item-score-empty" hidden>（无计分条目：全部条目已切为参考，本用例不计分）</li>
+          </ul>
+          <div class="rv-eyebrow rv-ref-eyebrow" id="rv-ref-head" hidden>参考条目 <span class="rv-eyebrow-n" id="rv-ref-count"></span>（判卷时核对但不计分；点行角标切回计分）</div>
+          <ul class="rv-facts rv-facts-brief" id="item-ref-list" hidden></ul>
+          <div id="item-detail" class="rv-item-detail" hidden>
+            {% for d in item_details %}
+            <div class="rv-detail-card" data-detail="{{ d.id }}" hidden>
+              <div class="rv-row-top" style="margin-bottom:6px">
+                <span class="rv-kind" {% if d.kind == 'forbidden' %}data-kind="forbidden"{% endif %}>{{ d.kind|kind_label }} {{ d.id }}</span>
+                {% if d.use == 'ref' %}<span class="rv-pill" data-duse="{{ d.id }}">参考</span>
+                {% elif d.weight is not none %}<span class="rv-weight" data-duse="{{ d.id }}">计分 · 权重 {{ d.weight|round(2) }}%</span>
+                {% else %}<span class="rv-weight" data-duse="{{ d.id }}">计分 · 权重 0%</span>{% endif %}
+                <span class="rv-meta"><span>{% if d.turn %}第 {{ d.turn }} 轮{% endif %}</span>
+                  {% if d.group %}<span>组 {{ d.group }}</span>{% endif %}<span>{{ d.note }}</span></span>
+                <button class="rv-btn rv-detail-close" type="button" style="margin-left:auto">收起</button>
+              </div>
+              <div class="rv-row-text">{{ d.text }}</div>
+              {% if d.keywords %}<div class="rv-fact-meta" style="margin-top:4px">关键词：{{ d.keywords|join('、') }}</div>{% endif %}
+              {% if d.nature %}<div class="rv-fact-meta" style="margin-top:4px">性质：主观——合理表述不唯一，判「部分」看是否充分</div>{% endif %}
+              {% if d.partial_rule %}<div class="rv-fact-meta" style="margin-top:4px">部分判据：{{ d.partial_rule }}</div>{% endif %}
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="rv-pie-col" id="scoring-editor" data-case="{{ case_id }}"
+             data-temp-in-use="{{ 1 if scoring_is_temp else 0 }}">
+          <script type="application/json" id="scoring-data">{{ scoring_rows|tojson }}</script>
+          <div class="rv-eyebrow">计分配置（md 是唯一数据源；临时权重只覆盖权重）</div>
+          {% if scoring_plan.unassigned %}
+          <div class="rv-notice" data-tone="error" style="margin-bottom:8px">
+            <b>权重未分配</b><span>计分条目合计 0%，评测时将跳过本用例；补齐权重后自动恢复（不用重跑）</span></div>
+          {% endif %}
+          <svg id="w-pie" viewBox="0 0 200 200" role="img" aria-label="权重分布饼图"></svg>
+          <div class="rv-pie-legend" id="w-legend"></div>
+          <div class="rv-wsum">已分配 <b id="w-sum"></b> · 未分配 <b id="w-left"></b>
+            {% if temp %}<span class="rv-meta">临时合计 {{ temp_sum|f1 }}%</span>{% endif %}
+            <span class="rv-meta">评测口径 {{ '临时权重' if scoring_is_temp else 'md 权重' }} ·
+              scoring_fp {{ scoring_fp[:8] }}{% if scoring_is_temp %}（临时）{% endif %}</span></div>
+          {% if temp and (temp.unknown or temp.missing) %}
+          <div class="rv-notice" data-tone="warn" style="margin:8px 0"><b>临时权重与当前条目不一致</b>
+            {% if temp.unknown %}<span>已不存在的条目被忽略：{{ temp.unknown|join('、') }}</span>{% endif %}
+            {% if temp.missing %}<span>新增计分条目按 0 计：{{ temp.missing|join('、') }}</span>{% endif %}</div>
+          {% endif %}
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <button class="rv-btn rv-btn--primary" id="sc-save-md" type="button">保存到用例（md）</button>
+            <button class="rv-btn" id="sc-save-temp" type="button">保存为临时权重</button>
+            {% if temp %}
+            <button class="rv-btn" id="sc-temp-toggle" type="button">{{ '改用 md 权重' if scoring_is_temp else '改用临时权重' }}</button>
+            <button class="rv-btn" id="sc-temp-promote" type="button">临时权重转正</button>
+            <button class="rv-btn rv-btn--ghost" id="sc-temp-clear" type="button">删除临时权重</button>
+            {% endif %}
+          </div>
+          <div class="rv-meta" style="margin-top:6px" data-sc-msg>
+            拖滑杠圆钮调整（减少→未分配，有未分配才能增加）；双击百分比值可直接输入；
+            「计分/参考」切换条目用途（转参考即去权重）。「保存到用例」回写 md 并生成新快照
+            （设为当前、覆盖此前的快照选择与逐题偏离）；只改用途/权重不触发重判；
+            名义合计 ≠100 会在保存时按比例归一。临时权重只重算本用例、不动 md。</div>
+        </div>
+      </div>
+      {% if spec.reference_answer %}
+      <details class="rv-fold">
+        <summary><span class="rv-fold-title">参考答案</span><span class="rv-meta">{{ spec.reference_answer|length }} 字</span>
+          <span class="rv-fold-hint" data-closed>展开</span><span class="rv-fold-hint" data-open>收起</span></summary>
+        <div class="rv-fold-body rv-md">{{ spec.reference_answer|md }}</div>
+      </details>
+      {% endif %}
     </div>
   </section>
 
-  <section class="rv-card">
-    <h2>变体 <span class="rv-meta" style="font-weight:400"><span>{{ members|length }} 题</span></span></h2>
-    <ul class="rv-cq" style="border:0">
-      {% for q in members %}
-      <li><span class="rv-verdict" data-tone="{{ 'undecided' if not q.current_judge_fp else 'neutral' }}">{{ q.uid }}</span>
-        <div class="rv-cq-main"><div class="rv-cq-title">变体 #{{ q.variant_index or 0 }}{% if q.rewrite %} · {{ q.rewrite }}{% endif %}</div>
-          <div class="rv-meta"><span>{{ q.uid }}</span><span>当前期望 {{ (q.current_judge_fp or '无')[:8] }}</span></div></div>
-        <span class="rv-meta"><a class="rv-btn" href="/case/{{ case_id }}">查看对话 ↓</a></span></li>
+  <section class="rv-card" id="variants">
+    <h2>变体 <span class="rv-meta" style="font-weight:400"><span>{{ variant_cards|length }} 题</span>
+      <span>选择变体查看提问与对应对话</span></span></h2>
+    <div class="rv-vtabs" role="tablist" aria-label="选择变体" data-vtabs>
+      <a class="rv-vtab" role="tab" data-vtab="__all" aria-selected="{{ 'true' if show_all else 'false' }}"
+         tabindex="{{ 0 if show_all else -1 }}"
+         href="?{% if standard_fp %}standard_fp={{ standard_fp }}&{% endif %}variant=__all#variants">全部
+        <span class="rv-vtab-n">{{ variant_stats.all }}</span></a>
+      {% for v in variant_cards %}
+      <a class="rv-vtab" role="tab" id="vtab-{{ loop.index }}" data-vtab="{{ v.uid }}"
+         aria-selected="{{ 'true' if not show_all and v.uid == focus_variant else 'false' }}"
+         tabindex="{{ 0 if not show_all and v.uid == focus_variant else -1 }}"
+         aria-controls="vpanel-{{ loop.index }}"
+         href="?{% if standard_fp %}standard_fp={{ standard_fp }}&{% endif %}variant={{ v.uid|urlencode }}#variants">
+        <span class="rv-vtab-id">#{{ v.index }}</span>
+        <span class="rv-kind">{{ v.rewrite or '种子' }}</span>
+        {% if v.undecided %}<span class="rv-vtab-dot" aria-hidden="true"></span>{% endif %}
+        <span class="rv-vtab-n">{{ v.convs }} 段</span></a>
       {% endfor %}
-    </ul>
+    </div>
+    <div class="rv-vpanels" data-vpanels>
+      {% for v in variant_cards %}
+      <div class="rv-vpanel" role="tabpanel" id="vpanel-{{ loop.index }}" aria-labelledby="vtab-{{ loop.index }}"
+           data-vpanel="{{ v.uid }}" {% if not show_all and v.uid != focus_variant %}hidden{% endif %}>
+        <div class="rv-vfocus">
+          <div class="rv-vfocus-head">
+            <span class="rv-vfocus-num">#{{ v.index }}</span>
+            <span class="rv-kind">{{ v.rewrite or '种子' }}</span>
+            <span class="rv-pill rv-pill--mono">{{ v.uid }}</span>
+            <span class="rv-meta">标准 {{ (v.standard_fp or '无')[:8] }}</span>
+          </div>
+          <div class="rv-vfocus-stats">
+            <span class="rv-pill">{{ v.convs }} 段对话</span>
+            {% if v.undecided %}<span class="rv-state" data-s="need">待定 {{ v.undecided }}</span>{% endif %}
+            {% if v.pending %}<span class="rv-state" data-s="draft">待判 {{ v.pending }}</span>{% endif %}
+            {% if v.score is not none %}<span class="rv-pill rv-pill--mono">{{ v.score|f1 }} 分</span>{% endif %}
+            <a class="rv-btn rv-vfocus-link" href="#convs" data-vfocus-link>查看该变体对话 ↓</a>
+          </div>
+          <div class="rv-eyebrow">提问（全文）</div>
+          <div class="rv-expect-qs">
+            {% for q in v.questions %}<div class="rv-expect-q">{% if v.questions|length > 1 %}<b>第 {{ loop.index }} 轮</b>{% endif %}{{ q }}</div>
+            {% else %}<span class="rv-meta">（当前期望没有提问文本）</span>{% endfor %}
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
   </section>
 
-  <section class="rv-card">
-    <h2>对话 <span class="rv-meta" style="font-weight:400"><span>{{ convs|length }} 段</span>
+  <section class="rv-card" id="convs">
+    <h2>对话 <span class="rv-meta" style="font-weight:400">
+      <span data-conv-total>{{ conv_stats.all }} 段</span>
+      <span data-conv-scope>{% if show_all %}全部变体{% else %}只看 {{ focus_variant }}{% endif %}</span>
       <span>按 {{ axis_labels.get(axis, axis) }} 分组</span></span></h2>
-    {% set grouped = convs | groupby('axis_label') %}
-    {% for label, group in grouped %}
-    <div class="rv-meta" style="margin:8px 0 4px;font-weight:600">{{ axis_labels.get(axis, axis) }}：{{ label }}（{{ group|length }} 段）</div>
-    <ul class="rv-cq">
-      {% for c in group %}
-      <li>{{ m.verdict(c.concl.status or c.r.c_status, lg=True) }}
-        <div class="rv-cq-main">
-          <div class="rv-cq-title"><a href="/review/{{ c.r.answer_id|urlencode }}?tab=undecided">{{ c.r.uid }}</a>
-            {% if c.r.rewrite %}<span class="rv-kind">{{ c.r.rewrite }}</span>{% endif %}</div>
-          {{ m.runtag(c.r) }}
-          {% if c.concl.score is defined and c.concl.score is not none %}
-          <div class="rv-meta"><span>{{ m.scorebar(c.concl.score, mark=pass_mark, fail_below=pass_mark) if false else '' }}{{ c.concl.score|f1 }} 分</span>
-            {% if c.concl.score_min is not none and c.concl.score_max is not none and c.concl.score_min != c.concl.score_max %}<span>区间 {{ c.concl.score_min|f1 }}–{{ c.concl.score_max|f1 }}</span>{% endif %}
-            {% if c.concl.reason %}<span>{{ c.concl.reason }}</span>{% endif %}</div>
-          {% elif c.concl.status == 'undecided' %}<div class="rv-meta"><span>待判条目 {{ c.pending_items }}</span></div>{% endif %}
-        </div>
-        <span class="rv-cq-todo">
-          {% if c.concl.score is not none %}<span class="rv-pill rv-pill--mono">{{ c.concl.score|f1 }} 分</span>{% endif %}
-          {% if c.pending_items %}<span class="rv-state" data-s="need">待判 {{ c.pending_items }}</span>{% endif %}
-          <span class="rv-chips">{% for ch in c.chips %}<span class="rv-chip" {% if ch.source == 'human' %}data-overridden{% endif %}>
-            <span class="rv-chip-id">{{ ch.id }}</span>{{ m.vval(ch.value, ch.score) }}</span>{% endfor %}</span>
-          <a class="rv-btn" href="/review/{{ c.r.answer_id|urlencode }}?tab=undecided">复核</a></span></li>
+    <form method="get" action="/case/{{ case_id }}#pair" data-pair-form>
+      <input type="hidden" name="axis" value="{{ axis }}">
+      {% if standard_fp %}<input type="hidden" name="standard_fp" value="{{ standard_fp }}">{% endif %}
+      <input type="hidden" name="variant" value="{{ '__all' if show_all else focus_variant }}" data-variant-input>
+      <div class="rv-chips-bar" role="group" aria-label="筛选对话" data-cfilter-group>
+        <button type="button" class="rv-chip-filter" data-cfilter="all" aria-pressed="true">全部 <span class="rv-chip-n" data-cfilter-count="all">{{ conv_stats.all }}</span></button>
+        <button type="button" class="rv-chip-filter" data-cfilter="undecided" aria-pressed="false">待定 <span class="rv-chip-n" data-cfilter-count="undecided">{{ conv_stats.undecided }}</span></button>
+        <button type="button" class="rv-chip-filter" data-cfilter="failed" aria-pressed="false">异常 <span class="rv-chip-n" data-cfilter-count="failed">{{ conv_stats.failed }}</span></button>
+        <span class="rv-meta" data-conv-note>显示 {{ conv_stats.all }} / {{ conv_stats.all }}</span>
+      </div>
+      <div class="rv-pairbar">
+        <span class="rv-pairbar-hint">勾选两段对话，可逐轮并排对照</span>
+        <span class="rv-pair-count" data-pair-count aria-live="polite">已选 {{ pair|length }} / 2</span>
+        <button class="rv-btn" type="submit" data-pair-submit {% if pair|length != 2 %}disabled{% endif %}>并排查看选中两段</button>
+        <button class="rv-btn rv-btn--ghost" type="button" data-pair-clear>清空</button>
+      </div>
+      {% set grouped = convs | groupby('axis_label') %}
+      {% for label, group in grouped %}
+      {% set gscope = conv_group_counts.get(label, 0) %}
+      <div class="rv-cq-group" data-cq-group {% if not gscope %}hidden{% endif %}>
+        <div class="rv-cq-group-head">{{ axis_labels.get(axis, axis) }}：{{ label }} <span class="rv-meta" data-group-count>{{ gscope }} 段</span></div>
+        <ul class="rv-cq">
+          {% for c in group %}
+          {% set st = c.concl.get('status') or c.r.c_status %}
+          <li data-uid="{{ c.r.uid }}" data-status="{{ st }}" {% if not show_all and c.r.uid != focus_variant %}hidden{% endif %} {% if c.r.answer_id in pair %}data-pair-selected{% endif %}>
+            {{ m.verdict(st, lg=True) }}
+            <div class="rv-cq-main">
+              <div class="rv-cq-title"><label class="rv-pair-pick">
+                <input type="checkbox" name="pair" value="{{ c.r.answer_id }}" {% if c.r.answer_id in pair %}checked{% endif %}>
+                <a href="/review/{{ c.r.answer_id|urlencode }}?tab=undecided">{{ c.r.uid }}</a></label>
+                {% if c.r.rewrite %}<span class="rv-kind">{{ c.r.rewrite }}</span>{% endif %}</div>
+              {{ m.runtag(c.r) }}
+              {% if c.concl.score is defined and c.concl.score is not none %}
+              <div class="rv-meta"><span>{{ c.concl.score|f1 }} 分</span>
+                {% if c.concl.score_min is not none and c.concl.score_max is not none and c.concl.score_min != c.concl.score_max %}<span>区间 {{ c.concl.score_min|f1 }}–{{ c.concl.score_max|f1 }}</span>{% endif %}
+                {% if c.concl.reason %}<span>{{ c.concl.reason }}</span>{% endif %}</div>
+              {% elif st == 'undecided' %}<div class="rv-meta"><span>待判条目 {{ c.pending_items }}</span></div>{% endif %}
+            </div>
+            <span class="rv-cq-todo">
+              {% if c.concl.score is defined and c.concl.score is not none %}<span class="rv-pill rv-pill--mono">{{ c.concl.score|f1 }} 分</span>{% endif %}
+              {% if c.pending_items %}<span class="rv-state" data-s="need">待判 {{ c.pending_items }}</span>{% endif %}
+              <span class="rv-chips">{% for ch in c.chips %}<span class="rv-chip" {% if ch.source == 'human' %}data-overridden{% endif %}>
+                <span class="rv-chip-id">{{ ch.id }}</span>{{ m.vval(ch.value, ch.score) }}</span>{% endfor %}</span>
+              <a class="rv-btn" href="/review/{{ c.r.answer_id|urlencode }}?tab=undecided">复核</a></span></li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% else %}
+      <div class="rv-empty"><b>还没有对话</b><span>该用例尚未跑出运行结果。</span></div>
       {% endfor %}
-    </ul>
-    {% endfor %}
+      <div class="rv-empty" data-empty="convs" {% if not convs or conv_stats.all %}hidden{% endif %}><b>没有符合条件的对话</b><span>切换变体或「全部」查看其他对话。</span></div>
+    </form>
+    {% if pair_rows %}
+    <div id="pair" class="rv-pair">
+      <h2>并排对照 <span class="rv-meta" style="font-weight:400"><span>逐轮左右对照</span></span></h2>
+      <div class="rv-pair-grid">
+        {% for p in pair_data %}
+        <div class="rv-pair-head"><b>{{ p.r.uid }}</b>
+          <span class="rv-pill rv-pill--mono">{% if p.concl.get('score') is not none %}{{ p.concl.get('score')|f1 }} 分{% else %}—{% endif %}</span>
+          {% if p.r.rewrite %}<span class="rv-kind">{{ p.r.rewrite }}</span>{% endif %}</div>
+        {% endfor %}
+        {% for t in pair_rows %}
+          {% for cell in t.cells %}
+          <div class="rv-answer rv-pair-cell">
+            {% if cell %}<div class="rv-meta">第 {{ cell.index }} 轮{% if cell.source == 'prefill' %}（预置）{% endif %}</div>
+            <div class="rv-answer-head"><b>用户</b></div><div class="rv-md">{{ cell.input|md }}</div>
+            <div class="rv-answer-head"><b>助手</b></div><div class="rv-md">{{ cell.output|md }}</div>
+            {% else %}<div class="rv-meta">（无第 {{ t.index }} 轮）</div>{% endif %}
+          </div>
+          {% endfor %}
+        {% endfor %}
+      </div>
+    </div>
+    {% elif pair|length %}
+    <div class="rv-notice" data-tone="error" style="margin-top:12px"><b>请恰选两段</b><span>当前选了 {{ pair|length }} 段。</span></div>
+    {% endif %}
   </section>
 </main>
 {% endblock %}
+{% block scripts %}<script src="/static/case.js"></script>{% endblock %}

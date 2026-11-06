@@ -3,10 +3,12 @@ import { basename, dirname, join } from 'node:path'
 import type { AdapterCapabilities, Profile, TurnOutcome, TurnStatus, TurnTrace } from '../domain.js'
 import type { AgentAdapter, AgentSession, SessionContext } from '../ports.js'
 import { collectFromJsonl } from '../vendor/collector.js'
+import { parseSessionHeader } from '../probes/index.js'
 import { buildModelOverlayEntries, buildSkillsOverlayEntries } from '../materialize.js'
 import { buildDshArgs, buildOverlayYaml, findSessionFile, resolveDshCommand, runOne } from '../vendor/dsh-kernel.js'
 import type { DshCommand } from '../vendor/dsh-kernel.js'
 import { emptyTokenUsage } from '../vendor/types.js'
+import { flattenSessionLog } from '../mirror.js'
 import { decodeZstdLog } from '../vendor/zstd.js'
 
 /**
@@ -99,7 +101,7 @@ class DshSession implements AgentSession {
       const errorCode = /429|rate.?limit/i.test(stderr) ? 'rate-limited'
         : /session[- ]?id/i.test(stderr) ? 'session-invalid'
         : 'unknown'
-      return { ...base, status: 'error', errorCode, error: `dsh 退出码 ${String(proc.code)}：${stderr.slice(-200) || '(无 stderr)'}`, durationMs, trace: trace ?? emptyTrace() }
+      return { ...base, status: 'error', errorCode, error: `dsh 退出码 ${String(proc.code)}：${errorDetail(stderr)}`, durationMs, trace: trace ?? emptyTrace() }
     }
     if (!trace) {
       return { ...base, ...failed('error', `未在 ${this.sessionRoot} 找到 session 日志`, startedAt) }
@@ -108,6 +110,7 @@ class DshSession implements AgentSession {
   }
 
   async close(): Promise<{ sessionLog: string | null; sessionId: string | null }> {
+    if (this.logPath) this.logPath = await flattenSessionLog(this.sessionRoot, this.logPath)
     return { sessionLog: this.logPath, sessionId: this.sessionId }
   }
 
@@ -124,7 +127,15 @@ class DshSession implements AgentSession {
     const fresh = lines.slice(this.consumedLines)
     this.consumedLines = lines.length
     if (!this.sessionId) this.sessionId = deriveSessionId(path, lines[0])
-    return fresh.length > 0 ? collectFromJsonl(fresh.join('\n')) : null
+    if (fresh.length === 0) return null
+    const text = fresh.join('\n')
+    const trace: TurnTrace = { ...collectFromJsonl(text) }
+    const header = parseSessionHeader(text)             // 会话级观测（doc/18 §2.2）：与 vendor 同一段文本
+    if (header) {
+      if (header.tools.length > 0) trace.headerTools = header.tools
+      if (header.systemPrompt !== '') trace.systemPrompt = header.systemPrompt
+    }
+    return trace
   }
 }
 
@@ -154,6 +165,13 @@ export function deriveSessionId(logPath: string, headerLine: string | undefined)
     // header 不是 JSON
   }
   return null
+}
+
+/** crashpad 的 CreateFile 报错是 Electron 包装层噪声，会挤掉真正的错误行，故先剔除 */
+function errorDetail(stderr: string): string {
+  const lines = stderr.split('\n').filter((line) => !/crashpad|registration_protocol_win/i.test(line))
+  const text = lines.join('\n').trim() || stderr.trim()
+  return text.slice(-300) || '(无 stderr)'
 }
 
 function emptyTrace(): TurnTrace {

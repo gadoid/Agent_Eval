@@ -1,12 +1,13 @@
 """视图（方案 §10 出口迁移 + 改造方案 §4.3 题目级统计）：能力视图、
 难度/区分度/稳定性/题组一致性/历史。变体泄露嫌疑见 test_items。"""
 from scoring import views
-from scoring.policy import EpisodeVerdict, policy_from_dict
+from scoring.rules import rules_from_dict
+from scoring.rules import EpisodeVerdict
 from scoring.views import ability_view, question_stats
 
 
 def test_ability_view_counts_undecided_and_headline():
-    policy = policy_from_dict({})
+    policy = rules_from_dict({})
     mk = lambda st: EpisodeVerdict(uid="u", mode="natural", trial=1, dim="知识召回", status=st)
     cell = ability_view([mk("pass"), mk("fail"), mk("undecided"), mk("invalid"), mk("error")], policy)["知识召回|natural"]
     assert cell["n"] == 2 and cell["pass"] == 1
@@ -80,18 +81,20 @@ def test_model_label_and_verdicts_of():
 # ---------------------------------------------------------------- 百分制聚合（doc/10 §6.3–6.4 样例复现）
 
 def _srow(qkey, case, dim, score, mode="forced", trial=1, vi=0, rewrite=None,
-          skills_base="s1", profile="p1"):
+          skills_base="s1", profile="p1", **over):
     status = "pass" if score is not None and score >= 60 else ("invalid" if score == -1 else "fail")
-    return {"qkey": qkey, "uid": qkey, "case_id": case, "dim": dim, "mode": mode, "trial": trial,
-            "c_status": None if score is None else ("invalid" if score == -1 else ("pass" if score >= 60 else "fail")),
-            "c_score": None if score in (None, -1) else score, "variant_index": vi, "rewrite": rewrite,
-            "profile_id": profile, "models_json": '["m"]', "skills_mode": "default-roots",
-            "skills_base": skills_base, "evalset_version": "v1", "run_id": "r1"}
+    d = {"qkey": qkey, "uid": qkey, "case_id": case, "dim": dim, "mode": mode, "trial": trial,
+         "c_status": None if score is None else ("invalid" if score == -1 else ("pass" if score >= 60 else "fail")),
+         "c_score": None if score in (None, -1) else score, "variant_index": vi, "rewrite": rewrite,
+         "profile_id": profile, "models_json": '["m"]', "skills_mode": "default-roots",
+         "skills_base": skills_base, "evalset_version": "v1", "run_id": "r1"}
+    d.update(over)
+    return d
 
 
 def test_dimension_and_composite_scores_doc_sample():
     """doc/10 §6.3 样例：错误知识纠正 62.5，四维度等权 → 综合分 73.9。"""
-    policy = policy_from_dict({})
+    policy = rules_from_dict({})
     rows = (
         # ec-0201：trial 89、54、invalid → 题目分 71.5
         [_srow("q1|a", "ec-0201", "错误知识纠正", 89), _srow("q1|a", "ec-0201", "错误知识纠正", 54, trial=2),
@@ -119,7 +122,7 @@ def test_dimension_and_composite_scores_doc_sample():
 
 def test_compare_scores_single_component():
     """doc/10 §6.4：单组件综合分差 = 各维度差按维度权重平均（样例 78.2→81.3 等 → +2.8）。"""
-    policy = policy_from_dict({})
+    policy = rules_from_dict({})
     dims = ["知识召回", "多轮上下文召回", "同义请求一致性", "错误知识纠正"]
     base_v = [78.2, 70.0, 85.0, 62.5]
     tgt_v = [81.3, 68.8, 85.4, 71.5]
@@ -127,13 +130,54 @@ def test_compare_scores_single_component():
     for i, d in enumerate(dims):                              # 同一批题在两个 skills_base 下各跑一次
         rows.append(_srow(f"q{i}|a", f"c{i}", d, base_v[i], mode="natural", skills_base="v1"))
         rows.append(_srow(f"q{i}|a", f"c{i}", d, tgt_v[i], mode="natural", skills_base="v2"))
-    rep = views.compare_scores(rows, axis="skills_base", base="v1", target="v2", policy=policy)
+    rep = views.compare_scores(rows, axis="skills_base", base="v1", target="v2", rules=policy)
     assert rep["n_shared"] == 4
     comp = rep["contributions"][0]
     assert comp["delta"] == 2.8
     by_name = {c["name"]: c for c in rep["contributions"]}
     assert by_name["错误知识纠正"]["delta"] == 9.0
     assert by_name["多轮上下文召回"]["delta"] == -1.2
+
+
+def test_compare_scores_cost_and_small_sample():
+    """doc/18 §5/§8：成本差 = 同题配对差的中位数（区间与分数差同一批重采样）；
+    小样本标注只影响展示；无成本数据（旧 run）→ cost 为 None。"""
+    policy = rules_from_dict({})
+    rows = []
+    base_tok, tgt_tok = [100, 200, 400], [150, 100, 500]       # 相对差 +50/−50/+25% → 中位 +25%
+    base_dur, tgt_dur = [1000, 2000, 4000], [2000, 1000, 4000]  # +100/−50/0% → 中位 0%
+    for i in range(3):
+        rows.append(_srow(f"q{i}|a", f"c{i}", "知识召回", 80, mode="natural", skills_base="v1",
+                          tokens_total=base_tok[i], duration_ms=base_dur[i]))
+        rows.append(_srow(f"q{i}|a", f"c{i}", "知识召回", 80, mode="natural", skills_base="v2",
+                          tokens_total=tgt_tok[i], duration_ms=tgt_dur[i]))
+    rep = views.compare_scores(rows, axis="skills_base", base="v1", target="v2", rules=policy)
+    assert rep["small_sample"] is True                          # 3 题 < 30
+    cost = rep["cost"]
+    assert cost["tokens"]["delta_pct"] == 25.0
+    assert cost["duration"]["delta_pct"] == 0.0
+    assert cost["tokens"]["lo"] <= 25.0 <= cost["tokens"]["hi"]
+    rows_nc = [{k: v for k, v in r.items() if k not in ("tokens_total", "duration_ms")} for r in rows]
+    assert views.compare_scores(rows_nc, axis="skills_base", base="v1", target="v2",
+                                rules=policy)["cost"] is None
+
+
+def test_compare_scores_contrib_scale_covers_ci():
+    """组件贡献图的对称刻度要盖住 95% 区间：两题方向相反时点估计为 0、区间却到 ±50，
+    刻度若只取点估计，区间线会画到轨道外（页面横向溢出、穿过左侧标签）。"""
+    policy = rules_from_dict({})
+    rows = [
+        _srow("q0|a", "c0", "知识召回", 50, mode="natural", skills_base="v1"),
+        _srow("q0|a", "c0", "知识召回", 100, mode="natural", skills_base="v2"),
+        _srow("q1|a", "c1", "知识召回", 50, mode="natural", skills_base="v1"),
+        _srow("q1|a", "c1", "知识召回", 0, mode="natural", skills_base="v2"),
+    ]
+    rep = views.compare_scores(rows, axis="skills_base", base="v1", target="v2", rules=policy)
+    comp = rep["contributions"][0]
+    assert (comp["delta"], comp["lo"], comp["hi"]) == (0.0, -50.0, 50.0)
+    assert rep["contrib_scale"] == 50.0                          # 由区间而非点估计决定
+    assert all(-rep["contrib_scale"] <= c["lo"] <= c["hi"] <= rep["contrib_scale"]
+               for c in rep["contributions"] if c["delta"] is not None)
 
 
 def test_shapley_doc_sample():
@@ -152,7 +196,7 @@ def test_shapley_doc_sample():
 def test_question_scores_provisional_on_unconverged():
     """P1：结论已定但区间未收敛（pass / score=None）与 error 的会话被排除出均分，
     题目分与维度分要标临时；invalid 是合规排除，不算。"""
-    policy = policy_from_dict({})
+    policy = rules_from_dict({})
     r90 = _srow("q1|a", "c1", "知识召回", 90, mode="natural")
     rows = [r90, {**r90, "trial": 2, "c_score": None, "c_status": "pass"}]
     qs = views.question_scores(rows, policy)
@@ -178,13 +222,13 @@ def test_dim_delta_respects_resample_multiplicity():
 def test_compare_scores_selects_headline_mode_per_question():
     """P1：mode 放开时同一 qkey 的 natural 与 forced 不混算——两侧都有主口径
     （ec → forced）只取主口径；一侧没有则该题按两侧 mode 不一致排除。"""
-    policy = policy_from_dict({})
+    policy = rules_from_dict({})
     rows = [
         _srow("q1|a", "c1", "错误知识纠正", 90, mode="forced", skills_base="v1"),
         _srow("q1|a", "c1", "错误知识纠正", 50, mode="forced", skills_base="v2"),
         _srow("q1|a", "c1", "错误知识纠正", 70, mode="natural", skills_base="v1"),  # 非主口径混入
     ]
-    rep = views.compare_scores(rows, axis="skills_base", base="v1", target="v2", policy=policy)
+    rep = views.compare_scores(rows, axis="skills_base", base="v1", target="v2", rules=policy)
     assert rep["n_shared"] == 1
     assert rep["metrics"]["v1"]["dims"]["错误知识纠正"]["score"] == 90     # 不与 natural 70 平均
     assert rep["metrics"]["v2"]["dims"]["错误知识纠正"]["score"] == 50
@@ -192,7 +236,7 @@ def test_compare_scores_selects_headline_mode_per_question():
         _srow("q2|a", "c2", "错误知识纠正", 80, mode="natural", skills_base="v1"),
         _srow("q2|a", "c2", "错误知识纠正", 90, mode="forced", skills_base="v2"),
     ]
-    rep2 = views.compare_scores(mismatched, axis="skills_base", base="v1", target="v2", policy=policy)
+    rep2 = views.compare_scores(mismatched, axis="skills_base", base="v1", target="v2", rules=policy)
     assert rep2["n_shared"] == 0
     assert any("两侧干预模式不一致" in e["reason"] for e in rep2["excluded_qkeys"])
 
@@ -200,7 +244,7 @@ def test_compare_scores_selects_headline_mode_per_question():
 def test_shapley_cells_aligned_on_shared_questions():
     """P1：各格只在共有题目上算分（单侧题不出现在任何格），mode 不作组件时逐题
     按主口径选 mode——各格综合分出自同一题集，Shapley 才可比。"""
-    policy = policy_from_dict({})
+    policy = rules_from_dict({})
     rows = (
         [_srow("q1|a", "c1", "知识召回", 80, mode="natural", skills_base="v1"),
          _srow("q1|a", "c1", "知识召回", 40, mode="natural", skills_base="v2")]

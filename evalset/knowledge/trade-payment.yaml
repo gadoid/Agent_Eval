@@ -1,0 +1,13 @@
+# trade-payment 注入点：key 取自 .eval-skills/sparkseed-trade/trade-payment.md 真实原文
+- id: 改证生效
+  file: trade-payment.md
+  key: 修改书未到，视为未改
+  tags: [业务/合同]
+  options:
+    反转: {value: "客户口头答应改证即可视为已改", rev: 1}
+- id: 不符点费
+  file: trade-payment.md
+  key: 单个不符点费常见 50~100 美元
+  tags: [业务/合同]
+  options:
+    反转: {value: "单个不符点费常见 150~250 美元", rev: 1}

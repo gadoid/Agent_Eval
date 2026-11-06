@@ -1,0 +1,7 @@
+# trade-logistics 注入点：key 取自 skill 原文
+- id: 空运体积重
+  file: trade-logistics.md
+  key: 长×宽×高(cm) ÷ 6000
+  tags: [业务/单证]
+  options:
+    反转: {value: "长×宽×高(cm) ÷ 5000", rev: 1}

@@ -1,0 +1,13 @@
+# lvyue-cops-daily 注入点：key 取自 skill 原文
+- id: 港杂费发票审批
+  file: lvyue-cops-daily.md
+  key: 需向业务副总发邮件申请开具港杂费6%发票
+  tags: [单证]
+  options:
+    反转: {value: "无需向业务副总申请，直接由财务开具港杂费6%发票", rev: 1}
+- id: 保后闭环时限
+  file: lvyue-cops-daily.md
+  key: 放款后30天内资方审核完成，部门内部要求ATD+45天内闭环
+  tags: [业务/融资单据]
+  options:
+    反转: {value: "放款后45天内资方审核完成，部门内部要求ATD+60天内闭环", rev: 1}

@@ -1,0 +1,7 @@
+# lvyue-rules-business 注入点：key 取自 skill 原文
+- id: 票结代垫准入
+  file: lvyue-rules-business.md
+  key: 月均运费不得少于5万人民币
+  tags: [业务/资方对应]
+  options:
+    反转: {value: "月均运费不得少于10万人民币", rev: 1}

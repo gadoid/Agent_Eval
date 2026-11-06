@@ -12,10 +12,14 @@ import type { PlanOptions, PlannedEpisode } from './planner.js'
 import type { AgentAdapter } from './ports.js'
 import { mirrorSessions } from './mirror.js'
 import { ConfigError } from './profile.js'
-import { computeSnapshot, inventoryStale, loadInventory } from './snapshot.js'
+import { computeSnapshot, inventoryStale, loadInventory, subjectSection } from './snapshot.js'
 import { checkResumable, countStatuses, ResultStore } from './store.js'
 
 export interface EvaluationOptions extends PlanOptions {
+  /** 诊断执行（doc/15 §3.10）：显式给 --modes/--anchors 时的 run 标记，不进正式分 */
+  diagnostic?: boolean
+  /** 执行所用测法的 method_sha（run.json 留档；scoring 落 runs.method_sha） */
+  methodSha?: string
   evalsetPath: string
   profilePath: string
   profile: Profile
@@ -25,6 +29,8 @@ export interface EvaluationOptions extends PlanOptions {
   concurrency: number
   resume?: boolean
   keepWorkspace?: boolean
+  /** 执行记录标题（--title）：写进 run.json，入库为 runs.title；纯展示层，不参与任何键 */
+  title?: string
   /** 成本估算基数：上一同 Profile run 的每轮平均 token / 小时（cli 从历史 run.json 取） */
   lastAverages?: { tokensPerTurn: number; hoursPerTurn: number }
   onEpisodeDone?: (record: EpisodeRecord, done: number, total: number) => void
@@ -53,6 +59,13 @@ export async function runEvaluation(options: EvaluationOptions): Promise<RunMani
     name: adapter.name,
     version: adapter.version ?? null,
   })
+  // bundle 盲区提示（doc/18 §2.1）：配置侧取不到的字段按 null 落 subject，各自的兜底口径见方案
+  if (!profile.model && snapshot.cordis && snapshot.cordis.model_from === 'bundle_or_missing') {
+    warnings.push('agent-default-model 不在本地 cordis 三件套（来自 bundle 或缺失）：subject.model 为空，model 轴将回退观测值')
+  }
+  if (snapshot.cordis && snapshot.cordis.persona_from === 'bundle_or_missing') {
+    warnings.push('persona 不在本地 cordis 三件套（来自 bundle 或缺失）：persona_sha 为空，persona 轴不可用')
+  }
 
   // 注入预演（isolated 才有注入可跑；default-roots 下 ec 已在规划期整体跳过）
   let rehearsal: ReadonlyMap<string, string> | undefined
@@ -101,6 +114,7 @@ export async function runEvaluation(options: EvaluationOptions): Promise<RunMani
   const manifest: RunManifest = {
     schema: RECORD_SCHEMA,
     run_id: runId,
+    title: options.title?.trim() || previousManifest?.title || null,
     started_at: previousManifest?.started_at ?? new Date().toISOString(),
     finished_at: null,
     evalset: {
@@ -112,6 +126,8 @@ export async function runEvaluation(options: EvaluationOptions): Promise<RunMani
     profile: { path: resolve(options.profilePath), sha256: options.profileSha256, content: profile },
     agent: { name: adapter.name, version: adapter.version ?? null, capabilities: adapter.capabilities },
     modes: [...options.modes],
+    diagnostic: options.diagnostic ?? false,
+    method: options.methodSha ? { method_sha: options.methodSha } : null,
     trials: options.trials,
     concurrency: options.concurrency,
     filters: { dims: [...(options.dims ?? [])], only: [...(options.only ?? [])] },
@@ -120,6 +136,7 @@ export async function runEvaluation(options: EvaluationOptions): Promise<RunMani
     error_rate: 0,
     skipped,
     snapshot: snapshot as unknown as Record<string, unknown>,
+    subject: subjectSection(profile, snapshot),
     anchor_uids: [...new Set(episodes.filter((e) => e.anchor).map((e) => e.row.uid))],
     estimate: est,
     warnings,
@@ -161,6 +178,11 @@ export async function runEvaluation(options: EvaluationOptions): Promise<RunMani
       (r) => r.skills_sha256 && r.skills_sha256 !== baseline && (r.injections_applied ?? []).length === 0,
     )
     if (mismatch.length > 0) warnings.push(`skills_mismatch：${String(mismatch.length)} 段无注入会话的副本 sha256 与基底不一致`)
+  }
+  // 同 run 内工具清单应一致（doc/18 §2.2）：各会话 header 观测的 tools_sha 不同即告警
+  const toolShas = new Set(all.map((r) => r.observed_tools?.sha256).filter((x): x is string => !!x))
+  if (toolShas.size > 1) {
+    warnings.push(`tools_mismatch：本 run 各会话的工具清单不一致（${String(toolShas.size)} 种 sha），对比页按 tools 轴需注意`)
   }
   manifest.warnings = warnings
   manifest.finished_at = new Date().toISOString()
