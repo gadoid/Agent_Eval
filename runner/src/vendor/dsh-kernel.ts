@@ -33,10 +33,10 @@ export function splitDshBin(dshBin: string): DshCommand {
 }
 
 /** 定位 dsh 可执行命令；找不到 throw `eval_run:` 前缀错误 */
-export function resolveDshCommand(dshBin?: string): DshCommand {
+export function resolveDshCommand(dshBin?: string, env: NodeJS.ProcessEnv = process.env): DshCommand {
   const configured = dshBin ?? process.env.DSH_BIN ?? 'dsh'
   const cmd = splitDshBin(configured)
-  const probe = spawnSync(cmd.bin, [...cmd.prefixArgs, '--version'], { encoding: 'utf8', timeout: 60_000 })
+  const probe = spawnSync(cmd.bin, [...cmd.prefixArgs, '--version'], { env, windowsHide: true, encoding: 'utf8', timeout: 60_000 })
   if (probe.error) {
     throw new Error(
       `${PREFIX}: dsh executable not found ('${configured}'): ${probe.error.message}. Install dsh or set DSH_BIN / pass dsh_bin (e.g. 'npx -y @deepseek-ai/dsh').`,

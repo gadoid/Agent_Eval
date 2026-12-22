@@ -46,6 +46,7 @@ export function emptyTokenUsage(): TokenUsage {
 export interface CollectedTrace {
   /** 最后一个 turn/end 的 reason.kind */
   turnEnd?: string
+  turnErrorCode?: string
   /** tool/call 名称序列（按出现顺序）——保留旧字段兼容旧报告 */
   toolsCalled: string[]
   /** tool/call 完整记录（含 arguments 序列化串） */

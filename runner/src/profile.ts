@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
+import { isAbsolute } from 'node:path'
 import { parse } from 'yaml'
 import type { Profile } from './domain.js'
 
@@ -42,11 +43,25 @@ export function parseProfile(text: string, source = '<profile>'): Profile {
     errors.push('dsh.home 必须是非空字符串（CLI 通道 DSH_HOME 的绝对路径）')
   }
   const dshEnv: Record<string, string> = {}
+  if (dsh.auth !== undefined && dsh.auth !== 'sparkseed-account') {
+    errors.push('dsh.auth 仅支持 sparkseed-account，其他环境请省略')
+  }
+  if (dsh.auth === 'sparkseed-account') {
+    if (typeof dsh.home !== 'string' || !isAbsolute(dsh.home.trim())) {
+      errors.push('sparkseed-account 需要独立评测目录 dsh.home 的绝对路径')
+    }
+    if (r.model_provider !== undefined && r.model_provider !== 'deepseek-account') {
+      errors.push('sparkseed-account 仅支持 deepseek-account 模型提供方')
+    }
+  }
   if (dsh.env !== undefined) {
     if (typeof dsh.env !== 'object' || dsh.env === null || Array.isArray(dsh.env)) {
       errors.push('dsh.env 必须是「变量名: 值」映射')
     } else {
       for (const [k, v] of Object.entries(dsh.env as Record<string, unknown>)) {
+        if (dsh.auth === 'sparkseed-account' && k !== 'ELECTRON_RUN_AS_NODE') {
+          errors.push('sparkseed-account 的 dsh.env 仅允许 ELECTRON_RUN_AS_NODE，不要填写凭据')
+        }
         if (typeof v !== 'string') errors.push(`dsh.env.${k} 的值必须是字符串`)
         else dshEnv[k] = v
       }
@@ -172,6 +187,7 @@ export function parseProfile(text: string, source = '<profile>'): Profile {
       mirror_sessions: (dsh.mirror_sessions as string | undefined)?.trim() || undefined,
       profile_files: profileFiles.length > 0 ? profileFiles : undefined,
       home: (dsh.home as string | undefined)?.trim() || undefined,
+      auth: dsh.auth as Profile['dsh']['auth'],
       env: Object.keys(dshEnv).length > 0 ? dshEnv : undefined,
     },
     skills_mode: skillsMode as Profile['skills_mode'],

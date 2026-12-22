@@ -1,4 +1,5 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { accountFailure, accountOverlay, accountPromptPatch, type AccountSource } from './sparkseed-account.js'
 import { basename, dirname, join } from 'node:path'
 import type { AdapterCapabilities, Profile, TurnOutcome, TurnStatus, TurnTrace } from '../domain.js'
 import type { AgentAdapter, AgentSession, SessionContext } from '../ports.js'
@@ -23,13 +24,17 @@ export class DshAdapter implements AgentAdapter {
   readonly version: string | undefined
   readonly capabilities = DSH_CLI_CAPABILITIES
   private readonly dsh: DshCommand
+  private readonly env: NodeJS.ProcessEnv
 
   /** 构造时探测 dsh --version；找不到 dsh 直接抛错 */
   constructor(
     private readonly profile: Profile,
-    resolve: (bin?: string) => DshCommand = resolveDshCommand,
+    resolve: (bin?: string, env?: NodeJS.ProcessEnv) => DshCommand = resolveDshCommand,
+    private readonly accountSource: AccountSource = 'evaluation',
   ) {
-    this.dsh = resolve(profile.dsh.bin)
+    this.env = { ...process.env, ...profile.dsh.env }
+    if (profile.dsh.home) this.env.DSH_HOME = profile.dsh.home
+    this.dsh = resolve(profile.dsh.bin, this.env)
     this.version = this.dsh.version
   }
 
@@ -42,8 +47,15 @@ export class DshAdapter implements AgentAdapter {
     const viaEnv = context.env?.DSH_BUNDLED_SKILL_DIR !== undefined
     const skillsOverlay = !viaEnv && context.skillsDirs && context.skillsDirs.length > 0 ? buildSkillsOverlayEntries(context.skillsDirs) : ''
     const modelOverlay = buildModelOverlayEntries(this.profile)
-    await writeFile(overlayPath, buildOverlayYaml(sessionRoot) + skillsOverlay + modelOverlay)
-    return new DshSession(this.dsh, this.profile.dsh.profile, context, sessionRoot, overlayPath)
+    const account = this.profile.dsh.auth === 'sparkseed-account'
+    const env = { ...this.env, ...context.env }
+    if (this.profile.dsh.home) env.DSH_HOME = this.profile.dsh.home
+    await writeFile(overlayPath, buildOverlayYaml(sessionRoot) + skillsOverlay + modelOverlay + (account ? accountOverlay(this.accountSource) : ''))
+    if (account) {
+      const patch = await accountPromptPatch(this.dsh, this.profile.dsh.profile, overlayPath, context.workspace, env, this.accountSource)
+      if (patch) await appendFile(overlayPath, patch)
+    }
+    return new DshSession(this.dsh, this.profile.dsh.profile, context, sessionRoot, overlayPath, account, env)
   }
 }
 
@@ -63,6 +75,8 @@ class DshSession implements AgentSession {
     private readonly context: SessionContext,
     private readonly sessionRoot: string,
     private readonly overlayPath: string,
+    private readonly account: boolean,
+    private readonly env: NodeJS.ProcessEnv,
   ) {}
 
   async send(message: string): Promise<TurnOutcome> {
@@ -76,14 +90,11 @@ class DshSession implements AgentSession {
 
     let proc: { code: number | null; timedOut: boolean; stderrTail: string }
     try {
-      const env = this.context.env && Object.keys(this.context.env).length > 0
-        ? { ...process.env, ...this.context.env }
-        : { ...process.env }
-      proc = await runOne(this.dsh.bin, [...this.dsh.prefixArgs, ...args], this.context.workspace, this.context.timeoutMs, env)
+      proc = await runOne(this.dsh.bin, [...this.dsh.prefixArgs, ...args], this.context.workspace, this.context.timeoutMs, this.env)
     } catch (err) {
       return failed('error', (err as Error).message, startedAt)
     }
-    const base = { exitCode: proc.code, stderrTail: proc.stderrTail || undefined }
+    const base = { exitCode: proc.code, stderrTail: this.account ? undefined : proc.stderrTail || undefined }
 
     let trace: TurnTrace | null = null
     try {
@@ -96,12 +107,17 @@ class DshSession implements AgentSession {
     if (proc.timedOut) {
       return { ...base, status: 'timeout', error: `超时（${this.context.timeoutMs}ms）被终止`, durationMs, trace: trace ?? emptyTrace() }
     }
+    if (this.account && (proc.code !== 0 || trace?.turnEnd === 'error')) {
+      const failure = accountFailure(trace?.turnErrorCode ?? '') ?? accountFailure(proc.stderrTail)
+      if (failure) return { ...base, status: 'error', ...failure, durationMs, trace: trace ?? emptyTrace() }
+    }
     if (proc.code !== 0) {
       const stderr = proc.stderrTail ?? ''
       const errorCode = /429|rate.?limit/i.test(stderr) ? 'rate-limited'
         : /session[- ]?id/i.test(stderr) ? 'session-invalid'
         : 'unknown'
-      return { ...base, status: 'error', errorCode, error: `dsh 退出码 ${String(proc.code)}：${errorDetail(stderr)}`, durationMs, trace: trace ?? emptyTrace() }
+      const detail = this.account ? errorCode : errorDetail(stderr)
+      return { ...base, status: 'error', errorCode, error: `dsh 退出码 ${String(proc.code)}：${detail}`, durationMs, trace: trace ?? emptyTrace() }
     }
     if (!trace) {
       return { ...base, ...failed('error', `未在 ${this.sessionRoot} 找到 session 日志`, startedAt) }

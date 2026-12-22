@@ -1,0 +1,23 @@
+# SparkSeed 0.2.2-rc.5 员工版，使用评测 home 的原生账号服务。
+# 模型与推理强度由 --model 和 --reasoning-effort 成对传入。
+id: sparkseed-lvyue-trade-rc5
+dsh:
+  bin: D:/sparkseed/sparkseed-test.exe --expose-internals D:/sparkseed/resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js
+  profile: evalmin
+  auth: sparkseed-account
+  home: C:/Users/jiaoshouxiang/.sparkseed-eval
+  env:
+    ELECTRON_RUN_AS_NODE: "1"
+  timeout_ms: 600000
+skills_mode: isolated
+skills_roots:
+  - D:/Agent_Eval/.eval-skills/sparkseed-trade
+  - D:/Agent_Eval/.eval-skills/sparkseed-lvyue
+skills_inventory: D:/Agent_Eval/runner/skills-inventory-sparkseed.yaml
+budget:
+  max_tokens: 8000000
+  max_hours: 6
+skill_tool: skill
+routing:
+  履约知识: [lvyue-overview]
+  外贸知识: [trade-process]

@@ -93,6 +93,16 @@ const results = async (): Promise<EpisodeRecord[]> =>
 const manifest = async (): Promise<RunManifest> => JSON.parse(await readFile(join(dir, 'out', 'run.json'), 'utf8')) as RunManifest
 
 describe('runEvaluation', () => {
+  it('账号额度耗尽后停止领取新会话，保留首条失败记录', async () => {
+    const adapter = new FakeAdapter(undefined, () => ({status:'error',errorCode:'account-quota'}))
+    const m = await runEvaluation(base(adapter, {
+      concurrency: 1, profile: {...profile, dsh:{...profile.dsh, auth:'sparkseed-account', home:dir}},
+    }))
+    expect(m.stop_reason).toBe('account-quota')
+    expect(m.episodes.executed).toBe(1)
+    expect((await results())[0].error_code).toBe('account-quota')
+    expect((await manifest()).stop_reason).toBe(m.stop_reason)
+  })
   it('多轮逐轮发送、同一会话共享工作区，记录每轮结果与观测', async () => {
     const adapter = new FakeAdapter()
     const m = await runEvaluation(base(adapter))

@@ -122,7 +122,6 @@ async function cmdRun(args: string[], out: NodeJS.WritableStream, err: NodeJS.Wr
   }
 
   const { profile, sha256: profileSha256 } = await loadProfile(values.profile as string)
-  if (profile.dsh.env) Object.assign(process.env, profile.dsh.env)
 
   // 模型覆盖：overlay 逐会话覆盖 agent-default-model；生效值必须可从 profile id 区分
   // （profile 是比较轴的处理条件，模型/努力程度不同而 id 相同会让对比误判可比）。
@@ -202,6 +201,8 @@ async function cmdRun(args: string[], out: NodeJS.WritableStream, err: NodeJS.Wr
     throw new ConfigError(`--adapter 只能是 dsh-cli、web-ui，收到 ${String(adapterName)}`)
   }
   if (adapterName === 'web-ui' && !profile.web) throw new ConfigError('web-ui 适配器需要 Profile 配置 web 段（home/port）')
+  if (adapterName === 'web-ui' && profile.dsh.auth) throw new ConfigError('dsh.auth 只能用于 dsh-cli 通道')
+  if (adapterName === 'web-ui' && profile.dsh.env) Object.assign(process.env, profile.dsh.env)
   const adapter: AgentAdapter = adapterName === 'web-ui' ? new WebUiAdapter(webUiConfigFromProfile(profile)) : new DshAdapter(profile)
   err.write(
     `dsh ${adapter.version ?? '<版本未知>'}，Profile ${profile.id}${profile.dsh.mirror_sessions ? `，会话镜像到 ${profile.dsh.mirror_sessions}` : ''}\n`,
@@ -244,6 +245,10 @@ async function cmdRun(args: string[], out: NodeJS.WritableStream, err: NodeJS.Wr
         `ok ${String(c.ok)} / incomplete ${String(c.incomplete)} / timeout ${String(c.timeout)} / error ${String(c.error)}，` +
         `用例跳过 ${String(manifest.skipped.length)} 项\n`,
     )
+    if (manifest.stop_reason) {
+      err.write(`已停止派发，原因 ${manifest.stop_reason}，请核对账号、网关及可用额度\n`)
+      return EXIT_UNHEALTHY
+    }
     if (manifest.error_rate > maxErrorRate) {
       err.write(`error 与 timeout 占比 ${String(manifest.error_rate)} 超过阈值 ${String(maxErrorRate)}\n`)
       return EXIT_UNHEALTHY

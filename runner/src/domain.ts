@@ -87,6 +87,8 @@ export interface Profile {
     profile_files?: string[]
     /** CLI 通道的 DSH_HOME（凭据与 profile 所在）；缺省 ~/.dsh */
     home?: string
+      /** 员工版 Headless 按会话启用原生账号服务，省略时保持发行版默认配置。 */
+      auth?: 'sparkseed-account'
     /** 启动 CLI 需要的额外环境变量（如 ElineAI 自带链路的 ELECTRON_RUN_AS_NODE） */
     env?: Record<string, string>
   }
@@ -116,6 +118,7 @@ export type TurnStatus = 'ok' | 'incomplete' | 'timeout' | 'error'
 export interface TurnTrace {
   finalText: string
   turnEnd?: string
+  turnErrorCode?: string
   toolCalls: ToolCallRecord[]
   toolResults: ToolResultRecord[]
   toolErrors: ToolError[]
@@ -181,6 +184,7 @@ export interface TurnRecord {
   status: TurnStatus
   error?: string
   turn_end: string | null
+  errorCode?: string
   exit_code: number | null
   duration_ms: number
   observations: Observations | null
@@ -257,6 +261,8 @@ export interface RunManifest {
   episodes: { planned: number; resumed: number; executed: number }
   status_counts: Record<TurnStatus, number>
   error_rate: number
+  /** 账号不可用时停止领取新会话，已在执行的会话保留记录。 */
+  stop_reason?: string
   skipped: SkippedRow[]
   /** 环境快照（01 第 5 节），run 开始时由工具计算 */
   snapshot?: Record<string, unknown>

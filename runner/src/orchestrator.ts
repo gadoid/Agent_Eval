@@ -147,9 +147,13 @@ export async function runEvaluation(options: EvaluationOptions): Promise<RunMani
   let next = 0
   let finished = 0
   const worker = async (): Promise<void> => {
-    while (next < pending.length) {
+    while (!manifest.stop_reason && next < pending.length) {
       const planned = pending[next++] as PlannedEpisode
       const record = await executeOne(planned, runId, outDir, options, inventory)
+      if (profile.dsh.auth && !manifest.stop_reason && record.error_code?.startsWith('account-')) {
+        manifest.stop_reason = record.error_code
+        warnings.push(`账号检查未通过，停止派发后续会话（${record.error_code}）`)
+      }
       await store.append(record)
       manifest.episodes.executed++
       manifest.status_counts[record.status]++

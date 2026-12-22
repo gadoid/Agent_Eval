@@ -5,7 +5,7 @@ import { ScriptedDriver } from './drivers/scripted.js'
 import type { AgentAdapter, AgentSession, Intervention, InterventionPlan, PrefillTurn, UserDriver } from './ports.js'
 import { observe, toolsFingerprint } from './probes/index.js'
 import type { HeaderToolEntry } from './probes/index.js'
-import { sha256 } from './profile.js'
+import { ConfigError, sha256 } from './profile.js'
 import { emptyTokenUsage } from './vendor/types.js'
 
 export interface EpisodeSpec {
@@ -61,6 +61,7 @@ export async function runEpisode(spec: EpisodeSpec, deps: EpisodeDeps): Promise<
   let session: AgentSession | null = null
   let artifacts: { sessionLog: string | null; sessionId: string | null } = { sessionLog: null, sessionId: null }
   let episodeError: string | undefined
+  let openErrorCode: string | undefined
   // 会话级 header 观测（doc/18 §2.2）：帧只随第 1 轮出现，取各轮第一个非空值
   let headerTools: HeaderToolEntry[] | null = null
   let systemPrompt: string | null = null
@@ -92,6 +93,7 @@ export async function runEpisode(spec: EpisodeSpec, deps: EpisodeDeps): Promise<
       }
     }
   } catch (err) {
+    if (!session && profile.dsh.auth && err instanceof ConfigError) openErrorCode = 'account-config'
     episodeError = `会话异常：${(err as Error).message}`
   } finally {
     if (session) {
@@ -140,7 +142,7 @@ export async function runEpisode(spec: EpisodeSpec, deps: EpisodeDeps): Promise<
   }
   const error = episodeError ?? failed?.error ?? (live.length === 0 ? '没有发送任何消息' : undefined)
   if (error) record.error = error
-  const errorCode = failed && 'errorCode' in failed && failed.errorCode ? String(failed.errorCode) : undefined
+  const errorCode = failed?.errorCode ?? openErrorCode
   if (errorCode) record.error_code = errorCode
   return record
 }
@@ -162,6 +164,7 @@ function liveRecord(index: number, input: string, outcome: TurnOutcome, profile:
     observations: observe(outcome.trace, profile, injections),
   }
   if (outcome.error) record.error = outcome.error
+  if (outcome.errorCode) record.errorCode = outcome.errorCode
   return record
 }
 

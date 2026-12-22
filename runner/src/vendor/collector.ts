@@ -54,6 +54,7 @@ export function collectFromJsonl(text: string): CollectedTrace {
   const callNames = new Map<string, string>() // tool/call 的 callId → name，供 tool/result 关联
   const models: string[] = []                  // request/header 的 data.header.config.model
   let turnEnd: string | undefined
+  let turnErrorCode: string | undefined
   let finalText = ''
   let steps = 0
   let events = 0
@@ -76,8 +77,13 @@ export function collectFromJsonl(text: string): CollectedTrace {
     const data = frame.data ?? {}
     switch (frame.type) {
       case 'turn/end': {
-        const kind = (data.reason as { kind?: unknown } | undefined)?.kind
-        if (typeof kind === 'string') turnEnd = kind
+        const reason = data.reason as { kind?: unknown; error?: { code?: unknown } } | undefined
+        if (typeof reason?.kind === 'string') {
+          turnEnd = reason.kind
+          const code = reason.error?.code
+          turnErrorCode = turnEnd === 'error' && typeof code === 'string' && /^[A-Z_]{2,64}$/.test(code)
+            ? code : undefined
+        }
         break
       }
       case 'tool/call': {
@@ -137,7 +143,7 @@ export function collectFromJsonl(text: string): CollectedTrace {
   // （同一段系统提示/历史每步重读），全额累加会让 max_tokens 随步数膨胀；
   // cacheRead/cacheWrite 仍单独保留在报告字段里供观察。
   tokens.total = tokens.input + tokens.output + tokens.reasoning
-  return { turnEnd, toolsCalled, toolCalls, toolResults, finalText, steps, tokens, toolErrors, events, skippedLines, models }
+  return { turnEnd, turnErrorCode, toolsCalled, toolCalls, toolResults, finalText, steps, tokens, toolErrors, events, skippedLines, models }
 }
 
 const TOOL_ERROR_MAX = 200
