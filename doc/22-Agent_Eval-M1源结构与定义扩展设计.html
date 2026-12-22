@@ -1,0 +1,426 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>M1 源结构与定义扩展设计</title><style>
+section.demo{margin:22px 0;padding:22px;border:1px solid #bbdad5;border-radius:12px;background:#f2f9f7}
+.demohead,.controls,.entry{display:flex;justify-content:space-between;align-items:center;gap:14px}
+.demohead strong{font-size:18px}.demohead span, .demo small{font-size:13px;color:#416768}
+.controls{margin:16px 0;justify-content:flex-start;flex-wrap:wrap}
+.controls select{max-width:100%;font:inherit;font-size:15px;border:1px solid #9bbfbe;border-radius:6px;color:#12494b;padding:8px 12px;background:#fff}
+#target{flex:auto}#summary{font-size:14px;color:#076156;font-weight:600}
+.entry{margin:8px 0;padding:11px 14px;border-radius:6px;background:white;flex-wrap:wrap;gap:7px}
+.entry b{font-size:15px}.entry span{color:#496578;font-size:13px}.entry code{font-size:13px}
+.ranges{width:100%;display:flex;flex-wrap:wrap;gap:6px}
+@media(max-width:700px){section.demo{padding:14px}.controls{gap:8px}.controls select{width:100%}}
+
+pre{padding:13px 18px;background:#142e44;overflow-x:auto;border-radius:8px}pre code{color:#fff;background:none} #s8 th:first-child{width:32%}#s7 th:first-child{width:18%}
+*{box-sizing:border-box}html{scroll-padding:24px;background:#fff;color:#223646;--teal:#05786d;--navy:#112f43;--line:#d9e4eb}
+body{margin:0;font:16px/1.84 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+a{color:var(--teal);text-decoration:underline;text-decoration-color:#98c9bd;text-underline-offset:4px}a:hover{color:#164d75}
+.layout{display:grid;max-width:1380px;margin:auto;grid-template-columns:260px minmax(0,1fr)}
+aside{border-right:1px solid var(--line);background:#f7fafb;padding:0 20px}
+.stick{top:0;position:sticky;padding:42px 0;max-height:100vh;overflow:auto}
+.brand{font-size:23px;font-weight:bold;color:var(--navy);letter-spacing:-.6px}
+.tag{font:600 11px/1.6 Consolas,monospace;letter-spacing:1.7px;color:var(--teal)}
+aside .brand,aside .tag,.notes{margin:0 12px}
+nav{display:grid;gap:6px;margin:38px 0}
+nav a{color:#3d5568;display:flex;padding:9px 12px;text-decoration:none;font-size:14px;gap:10px;line-height:1.6;border-radius:6px}
+nav a:hover,nav a.on{background:#ddf1ec;color:#00695e;font-weight:600}
+em{color:#0b8074;font:600 .9em/1.8 Consolas,monospace;font-style:normal}
+.notes{border-top:1px solid var(--line);color:#547081;padding-top:18px;font-size:13px}
+.notes a{display:block;margin:6px 0}
+main{min-width:0;padding:47px clamp(24px,5vw,72px) 64px}
+h1,h2,h3,strong{color:var(--navy)}h1{font-size:clamp(28px,3.05vw,41px);margin:0;letter-spacing:-1px;line-height:1.35}
+header{margin-bottom:40px}header p:first-of-type{font-size:13px;color:#4e697b;margin:12px 0 23px}
+header p:nth-of-type(2){font-size:18px;line-height:1.8;border-left:4px solid #098176;padding:3px 0 3px 19px}
+header p:last-child{color:#597082;font-size:14px}
+section{border-top:1px solid var(--line);margin:40px 0 50px}h2{display:flex;align-items:baseline;gap:15px;font-size:27px;line-height:1.45;margin:26px 0 16px}
+h2 em{font-size:.74em}h3{font-size:20px;font-weight:650;margin:31px 0 13px}
+p{margin:14px 0}li{margin:9px 0}ol,ul{padding-left:25px}li::marker{color:var(--teal);font-weight:bold}
+code{background:#edf3f5;color:#24546b;font: .9em/1.7 Consolas,monospace;padding:.12em .28em;border-radius:4px;word-break:break-word}
+.table{margin:22px 0;border:1px solid var(--line);border-radius:8px;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14.5px;line-height:1.7;table-layout:fixed}
+td,th{padding:11px 15px;vertical-align:top}th{background:#e7f1f4;color:#1b4355;font-weight:600}
+td{border-top:1px solid #e0e8ed}td:first-child{color:#12394f;font-weight:600}th:first-child{width:24%}tr:nth-child(even){background:#f8fafb}
+figure{margin:22px 0 10px;background:#f1f6f8;border-radius:10px;padding:12px 10px}.wide{overflow:auto}
+svg{display:block;width:100%;min-width:690px;height:auto}svg .box{fill:white;stroke:#b7cbd6;stroke-width:1.2}svg .box.main{fill:#14394e;stroke:#14394e}svg .box.data{fill:#dcf1eb;stroke:#82beb4}
+svg .lbl{font-size:17px;font-weight:650;fill:#1c374a}svg .sub{font-size:14px;fill:#3c6274}svg .lbl.main{fill:white}svg .sub.main{fill:#cde6f4}svg .hint,svg .step{font-size:14.7px;fill:#316377}svg text.data{fill:#075f55}
+.cap{font-size:14px;color:#496578;margin:10px 0 22px}
+footer{padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:#688394;font-size:13px}
+@media(max-width:1010px){.layout{display:block}aside{border-bottom:1px solid var(--line)}.stick{padding:18px 0;max-height:none}.brand,.notes{display:none}nav{margin:10px 0 0;grid-template-columns:repeat(4,1fr)}nav a{padding:5px 7px;gap:5px;font-size:13px}main{padding-top:29px}}
+@media(max-width:700px){nav{grid-template-columns:1fr 1fr;gap:2px}main{padding:26px 17px}aside{padding:0 10px}body{font-size:15px}h2{font-size:22px;gap:9px}h3{font-size:18px}header p:nth-of-type(2){font-size:16px}thead th:first-child{width:28%}td,th{padding:10px 8px}figure:before{content:'左右滑动查看全图';font-size:12px;color:#496578}table{min-width:540px}.table:before{content:'左右滑动查看表格';display:block;font-size:12px;padding:3px 9px;color:#496578}}
+@media print{@page{size:A4;margin:15mm 14mm}body{font-size:10pt;line-height:1.55;print-color-adjust:exact}aside,footer{display:none}.layout{display:block}main{padding:0}header{margin:0}header p:nth-of-type(2){font-size:12pt}h1{font-size:24pt}h2{font-size:17pt}h3{font-size:13pt}h1,h2,h3,figure{break-after:avoid}section{margin:20px 0}figure,tr,li{break-inside:avoid}svg{min-width:0}table,.cap{font-size:9pt}td,th{padding:6px 8px}.table,.wide{overflow:visible}.table:before,figure:before{display:none}table{min-width:0}a{color:inherit;text-decoration:none}}
+</style></head>
+<body><div id="top" class="layout"><aside><div class="stick"><div class="brand">Agent_Eval</div><div class="tag">V2 SOURCE  /  22</div><nav aria-label="章节"><a href="#s1"><em>01</em>双向查询与试点结果</a><a href="#s2"><em>02</em>领域边界与对象关系</a><a href="#s3"><em>03</em>Definition 注册与扩展</a><a href="#s4"><em>04</em>位置解析与审核规则</a><a href="#s5"><em>05</em>快照、差异和覆盖</a><a href="#s6"><em>06</em>信息与关系的演进</a><a href="#s7"><em>07</em>M1 到 M2 的接口</a><a href="#s8"><em>08</em>可复验交付与限制</a></nav>
+<div class="notes">M1 详细设计　0.1<a href="21-Agent_Eval-V2总体架构与领域模型.html">V2 总体架构 ↗</a><a href="20-Agent_Eval现状架构设计.html">现状架构 ↗</a><a href="22-Agent_Eval-M1源结构与定义扩展设计.md">Markdown 文档 ↗</a><a href="README.md">项目文档目录 ↗</a>图表可离线查看。源码链接按仓库相对路径打开。</div></div></aside>
+<main><header><h1>M1 源结构与定义扩展设计</h1>
+<p>Agent_Eval V2　｜　详细设计稿 0.1　｜　上游基线 <a href="21-Agent_Eval-V2总体架构与领域模型.md">21 · 总体架构与领域模型</a></p>
+<p><strong>M1 要回答三个问题。一条事实出现在哪里？一个组件提供了哪些信息？哪些位置有足够依据交给实验修改？</strong> 前两项可以用解析和检索验证，第三项还依赖语义审核、位置有效性与实际执行能力。</p>
+<p>本稿包含独立的只读参考模型和两类样例。第 1 节是本地试点结果，第 2～6 节定义契约，第 7 节说明如何接入 M2，第 8 节列出复验方式和未实现范围。当前 Runner、业务用例和评测库均保持原样。</p>
+</header><section id="s1"><h2><em>01</em>双向查询与试点结果</h2>
+<p>从 <a href="21-pilot/experiment.yaml">10 题试点</a> 的 J1 操作提取候选映射，在本地 <code>v20261031-4</code> 对应基底中定位了 <strong>9 个 Skill 文件、10 条候选事实、25 个文本区间</strong>。这些数量只覆盖选中的注入点。试点没有扫描全部 39 个 Skill 中语义相同的其他表达。</p>
+<section class="demo" aria-label="双向查询示例"><div class="demohead"><strong>试点位置查询</strong><span>只读 · 候选映射</span></div><div class="controls"><select id="dir" aria-label="查询方向"><option value="information">按信息查组件</option><option value="component">按组件查信息</option></select><select id="target" aria-label="选择目标"></select></div><div id="summary" aria-live="polite"></div><div id="locs"></div><small>按原始 UTF-8 字节显示起止位置，包含起点，不含终点。数据随文档保存。</small></section><div class="table"><table>
+<thead>
+<tr>
+<th>查询入口</th>
+<th>结果</th>
+<th>设计含义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>按信息查 <code>deposit.deadline</code></td>
+<td>票结 Skill 中 6 个不同字节区间</td>
+<td>一条定位规则可以展开成多个出现位置</td>
+</tr>
+<tr>
+<td>按组件查 <code>skill.trade-incoterms</code></td>
+<td>CIF 风险转移和投保加成各 1 处</td>
+<td>同一文件可以承载独立事实，各有适用条件</td>
+</tr>
+<tr>
+<td>按信息查 <code>service.discount</code></td>
+<td>服务政策 Skill 中 11 处命中</td>
+<td>重复命中须审核范围，不能直接当作 11 份独立证据</td>
+</tr>
+<tr>
+<td>按信息查 <code>air.volumetric_weight</code></td>
+<td>空运段 1 处。拟写入的表达已存在于快递段</td>
+<td>必须保留位置与上下文，全文检索新值不足以证明读取了改动</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>结论。</strong> 当前可双向查询 25 个位置，真实样本均为候选。正式实验需确认每条映射与适用范围。即使一条规则命中多处，也不能据此断定存在多个独立的知识来源。</p>
+</section><section id="s2"><h2><em>02</em>领域边界与对象关系</h2>
+<figure><div class="wide"><svg viewBox="0 0 920 426" role="img" aria-label="源结构与出现位置" xmlns="http://www.w3.org/2000/svg"><defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#658095"/></marker></defs><rect x="310.0" y="14" width="300" height="44" rx="8" class="box main"/><text x="460" y="42" class="lbl main" text-anchor="middle">Definition · 版本化定义</text><rect x="32.0" y="100" width="256" height="60" rx="8" class="box data"/><text x="160" y="125" class="lbl data" text-anchor="middle">Component 组件</text><text x="160" y="146" class="sub data" text-anchor="middle">资源来源 · 类型版本</text><rect x="32.0" y="229" width="256" height="60" rx="8" class="box "/><text x="160" y="254" class="lbl " text-anchor="middle">Node 结构节点</text><text x="160" y="275" class="sub " text-anchor="middle">document · 文档根</text><path d="M460 59V78H160V97" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M160 161V226" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="632.0" y="100" width="256" height="60" rx="8" class="box data"/><text x="760" y="125" class="lbl data" text-anchor="middle">Information 信息</text><text x="760" y="146" class="sub data" text-anchor="middle">事实 · 适用范围 · 依据</text><rect x="632.0" y="229" width="256" height="60" rx="8" class="box "/><text x="760" y="254" class="lbl " text-anchor="middle">Relation 关系</text><text x="760" y="275" class="sub " text-anchor="middle">相关 · 等价 · 冲突</text><path d="M460 59V78H760V97" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M760 161V226" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="329.5" y="229" width="261" height="60" rx="8" class="box main"/><text x="460" y="254" class="lbl main" text-anchor="middle">Binding 定位规则</text><text x="460" y="275" class="sub main" text-anchor="middle">节点 × 信息 × 命中约束</text><path d="M289 259H327" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M631 130H460V226" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="329.0" y="346" width="262" height="60" rx="8" class="box data"/><text x="460" y="371" class="lbl data" text-anchor="middle">Occurrence 具体位置</text><text x="460" y="392" class="sub data" text-anchor="middle">规则 · 区间 · 上下文摘要</text><path d="M460 290V343" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="632.5" y="346" width="255" height="60" rx="8" class="box main"/><text x="760" y="371" class="lbl main" text-anchor="middle">SourceSnapshot</text><text x="760" y="392" class="sub main" text-anchor="middle">冻结源快照</text><path d="M592 376H630" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><text x="472" y="195" class="hint" text-anchor="start">指定业务含义</text></svg></div></figure>
+<p class="cap"><strong>图 1　把人工维护的规则和机器计算的位置分开。</strong> 第 21 号设计中的 Occurrence 在这里细化为两部分。维护者用 Binding 声明要找什么，解析器把每一次实际命中展开为一个 Occurrence。原文挪动后，规则可以复用，旧位置必须重新验证。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>对象</th>
+<th>拥有的状态</th>
+<th>身份和约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Definition</td>
+<td>类型、版本、结构校验、实现引用、所需与可提供能力</td>
+<td><code>kind + id + version</code> 唯一。类型由注册表解析</td>
+</tr>
+<tr>
+<td>Component</td>
+<td>组件实例、修订号、类型引用、来源</td>
+<td>同一快照内逻辑 ID 唯一。原文及资源摘要由清单统一管理</td>
+</tr>
+<tr>
+<td>Node</td>
+<td>组件内部可定位结构</td>
+<td>初版仅有文档根 <code>document</code>，以后由解析器提供描述、表格、条款等逻辑路径</td>
+</tr>
+<tr>
+<td>Information</td>
+<td>信息陈述、适用条件、业务依据、修订号</td>
+<td>同一 ID 在快照内只选择一个版本。含义由条件和依据共同确定</td>
+</tr>
+<tr>
+<td>Binding</td>
+<td>组件、节点、信息、定位器、预期命中数、审核状态</td>
+<td>规则 ID 独立于具体区间。一个节点和一条信息之间允许多条规则</td>
+</tr>
+<tr>
+<td>Occurrence</td>
+<td>规则引用、组件与信息引用、字节起止、文本及上下文摘要</td>
+<td>仅在给定源快照内有效。一个位置只对应一次命中</td>
+</tr>
+<tr>
+<td>Relation</td>
+<td>两个信息 ID、关系类型、作用范围、依据、审核状态</td>
+<td>首期记录有向边，不自动做传递推理或扩大扰动范围</td>
+</tr>
+<tr>
+<td>SourceSnapshot</td>
+<td>有序定义、组件、信息、规则、关系、资源指纹、实现指纹、位置集合</td>
+<td>输入变化重新生成。旧快照独立保留，查询索引可重建</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>数据归属。</strong> 业务真值和判分依据仍归 Evalset。Source 描述被测系统中实际存在的内容，允许其与真值冲突。实验组、采样序号、模型回答和最终分数分别归 Experiment、Runner 和 Scoring，均不属于 Source 快照。</p>
+</section><section id="s3"><h2><em>03</em>Definition 注册与扩展</h2>
+<p>注册表由 <a href="22-source/registry.yaml">registry.yaml</a> 提供。<a href="22-source/source.schema.yaml">source.schema.yaml</a> 使用 YAML 表达 JSON Schema 2020-12，校验 <code>SourceBundle</code> 与 <code>SourceSnapshot</code>。定义条目继承外层 <code>apiVersion</code>，实例用精确版本引用，例如 <code>skill@1.0.0</code>。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>类型</th>
+<th>解析实现</th>
+<th>离线参考能力</th>
+<th>尚缺的生产能力</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Skill</td>
+<td><code>utf8-document</code></td>
+<td>资源清单、精确定位、区间摘要</td>
+<td>分节解析、真实目录接线、物化与运行证据</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td><code>catalog</code></td>
+<td>登记一份合成的会话记忆描述，比较版本变化</td>
+<td>读取、注入、隔离、清理和命中观测</td>
+</tr>
+<tr>
+<td>Tool</td>
+<td><code>catalog</code></td>
+<td>登记合成工具描述，发现参数变化</td>
+<td>真实发现、协议适配、返回值观测与干预</td>
+</tr>
+<tr>
+<td>Fact</td>
+<td><code>statement</code></td>
+<td>陈述、适用条件、依据</td>
+<td>结构化业务值、单位、时效与冲突审核</td>
+</tr>
+</tbody>
+</table></div>
+<h3>3.1 接入一种新类型</h3>
+<ol>
+<li><strong>登记。</strong> 有现成实现时只增加定义及实例，例如通过 <code>catalog</code> 表示新工具。全新结构需要同时增加 Schema 与解析器。注册表禁止把任意配置路径当成可执行代码。</li>
+<li><strong>验证。</strong> 首先校验结构，再检查类型版本、引用、重复 ID、定位范围及能力。缺少定义时在发现清单报告缺口，阻止带该实例的快照发布。已有定义但实现未知时只保留其清单身份。</li>
+<li><strong>计算能力。</strong> 实现可提供能力与定义声明取交集，前置依赖不足则该实现不提供能力。正式运行还要与适配器、环境授权和自检结果取交集。配置不能单方面授予能力。</li>
+<li><strong>决定是否可执行。</strong> 工具可以被登记、被比较，仍然可能不允许返回值注入。缺少必要能力时给出组件、定义版本、缺少项和受影响实验。可选探针缺失时把相关指标标为不可观测。</li>
+</ol>
+<h3>3.2 版本与升级策略</h3>
+<p>类型契约版本、组件修订号和内容摘要独立演化。修正说明可发补丁版，新增兼容字段发次版本，字段语义或定位约定改变发主版本。正式发布时同一版本不得覆盖旧内容，应保留匹配的解释器或离线产物。参考模型只校验单批定义，跨批不可覆盖需要后续持久化注册表支持。</p>
+</section><section id="s4"><h2><em>04</em>位置解析与审核规则</h2>
+<figure><div class="wide"><svg viewBox="0 0 920 334" role="img" aria-label="位置解析与复验" xmlns="http://www.w3.org/2000/svg"><rect x="31.0" y="25" width="252" height="60" rx="8" class="box main"/><text x="157" y="50" class="lbl main" text-anchor="middle">01  冻结原件</text><text x="157" y="71" class="sub main" text-anchor="middle">组件版本与原始字节</text><rect x="334.0" y="25" width="252" height="60" rx="8" class="box main"/><text x="460" y="50" class="lbl main" text-anchor="middle">02  定位区间</text><text x="460" y="71" class="sub main" text-anchor="middle">按节点核对匹配次数</text><rect x="637.0" y="25" width="252" height="60" rx="8" class="box main"/><text x="763" y="50" class="lbl main" text-anchor="middle">03  形成候选</text><text x="763" y="71" class="sub main" text-anchor="middle">保留所有区间与证据</text><path d="M284 55H331" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M587 55H634" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="334.5" y="133" width="251" height="60" rx="8" class="box "/><text x="460" y="158" class="lbl " text-anchor="middle">命中偏差</text><text x="460" y="179" class="sub " text-anchor="middle">停止并报告实际次数</text><path d="M460 86V130" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" stroke-dasharray="5 4"/><rect x="637.0" y="133" width="252" height="60" rx="8" class="box "/><text x="763" y="158" class="lbl " text-anchor="middle">04  审核</text><text x="763" y="179" class="sub " text-anchor="middle">检查主体、条件、作用范围</text><path d="M763 86V130" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="637.0" y="250" width="252" height="60" rx="8" class="box "/><text x="763" y="275" class="lbl " text-anchor="middle">05  复验</text><text x="763" y="296" class="sub " text-anchor="middle">快照、区间和能力检查</text><path d="M763 194V247" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="334.5" y="250" width="251" height="60" rx="8" class="box data"/><text x="460" y="275" class="lbl data" text-anchor="middle">待交付位置集合</text><text x="460" y="296" class="sub data" text-anchor="middle">仅包含已确认且无冲突的目标</text><path d="M636 280H588" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="31.0" y="250" width="252" height="60" rx="8" class="box main"/><text x="157" y="275" class="lbl main" text-anchor="middle">M2 实验计划</text><text x="157" y="296" class="sub main" text-anchor="middle">指定组与允许的改动</text><path d="M334 280H286" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/></svg></div></figure>
+<p class="cap"><strong>图 2　位置的产生与使用。</strong> 可查询的位置先进入候选清单。编译成功只代表结构和命中条件满足，不能代替业务审核。</p>
+<h3>4.1 物理定位</h3>
+<ul>
+<li>以原始 UTF-8 字节为准，区间写成 <code>[start, end)</code>，从 0 起算。保留换行、空格和字节序标记。跨语言实现不能把 JavaScript 字符下标当作字节下标。</li>
+<li>检查资源来源是否唯一、匹配文本是否非空、命中总数是否等于 <code>expected_count</code>。原件缺失、候选根重名、匹配数偏差均需给出明确原因。</li>
+<li>快照记录匹配片段和左右各最多 48 字节上下文的摘要。行号可用于展示，实际修改依据为原件指纹、区间和摘要。</li>
+<li>允许多个信息指向同一段内容。若同一计划选中的写入区间重叠，停止并报告冲突。解析器可以枚举重叠命中，不能静默吞掉其中一个。</li>
+</ul>
+<h3>4.2 审核及失效</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>状态</th>
+<th>可查询</th>
+<th>可进入待执行位置集合</th>
+<th>变化条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>candidate</code> 候选</td>
+<td>是</td>
+<td>否</td>
+<td>由 J1 导入、规则提取或人工提出</td>
+</tr>
+<tr>
+<td><code>confirmed</code> 已确认</td>
+<td>是</td>
+<td>复验通过后可选</td>
+<td>已确认主体、条件、原文、作用范围和全部命中</td>
+</tr>
+<tr>
+<td><code>rejected</code> 驳回</td>
+<td>是</td>
+<td>否</td>
+<td>主体不同、范围不符或只是文字相似</td>
+</tr>
+<tr>
+<td><code>stale</code> 失效</td>
+<td>可查历史</td>
+<td>否</td>
+<td>来源、定位器、信息语义或解析实现有变化</td>
+</tr>
+</tbody>
+</table></div>
+<p>初版审核粒度为整条 Binding。如果 11 处匹配中只有 3 处适用，应缩小节点或拆分定位规则，暂不支持的目标保持候选。正式审核记录需绑定源指纹、规则版本、命中集合摘要、审核人、时间和原因。参考实现只演示状态门禁与已有快照的复验，不具备审核授权或签发功能。</p>
+<h3>4.3 两个边界例子</h3>
+<p><strong>保证金时效。</strong> <a href="../evalset/cases/lvyue/ec-0401.md">ec-0401</a> 的原注释说目标出现 7 次，当前基底命中 6 次。样例按 6 次核对。如果下次文件仍命中 6 次但上下文变化，也应拒绝旧快照。需要另行核对其他段落中的“标准时效”是否同样表达“最长时效”。</p>
+<p><strong>空运与快递。</strong> <a href="../evalset/cases/trade/ec-0722.md">ec-0722</a> 的替换值在快递段本来就存在。只检查文件中有没有 5000 无法区分来源。改写前后需分别校验空运目标区间和快递非目标区间。运行时仍需结合工具返回上下文判断模型实际接触了哪一段。</p>
+</section><section id="s5"><h2><em>05</em>快照、差异和覆盖</h2>
+<h3>5.1 快照身份</h3>
+<p>参考模型以 <code>SourceBundle</code> 为输入。按类型、ID、版本排序顶层集合，按来源引用计算原始资源 SHA-256，按参考脚本和 Schema 原始字节计算实现摘要。对带版本标签的规范化 JSON 求哈希得到 <code>source_fp</code>。每个位置 ID 再由源指纹、规则 ID、来源和字节区间计算，避免快照与位置相互递归。</p>
+<p><strong>稳定性约定。</strong> 交换顶层资产次序不影响身份。只改变审核状态会改变源快照，但不会误报为组件内容变化。源快照变化后不直接沿用旧位置 ID，跨版本追踪请使用组件 ID、信息 ID 与规则 ID。参考实现保守地把整个脚本纳入实现摘要，正式版收窄到实际解析器、校验器和必要的版本依赖。</p>
+<h3>5.2 发现范围</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>变化</th>
+<th>识别依据</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>新增</td>
+<td>同一盘点范围出现新组件 ID</td>
+<td>显示缺少的类型、任务、干预和观测</td>
+</tr>
+<tr>
+<td>移出</td>
+<td>同一范围的完整盘点中不再出现原 ID</td>
+<td>保留历史，检查受影响的任务与引用</td>
+</tr>
+<tr>
+<td>内容或结构变化</td>
+<td>组件定义、资源、实现或修订发生变化</td>
+<td>重新解析受影响组件并复验其关联规则</td>
+</tr>
+<tr>
+<td>仅映射或审核变化</td>
+<td>组件未变但源快照变化</td>
+<td>更新映射与计划资格，保留原组件版本</td>
+</tr>
+<tr>
+<td>未观测</td>
+<td>连接失败、权限收缩或发现范围变化</td>
+<td>标记未知，不能把资源缺失直接判为移除</td>
+</tr>
+</tbody>
+</table></div>
+<p>参考函数 <code>discover</code> 只比较两份已给出的同范围清单。未来真实发现器要记录来源渠道、范围、时间和完整性。盘点失败时不能直接比较两次清单。覆盖报告分开列出已发现、已定义、已定位、已审核、具备运行能力和已有评价证据的数量，每个数字都要注明单位。</p>
+</section><section id="s6"><h2><em>06</em>信息与关系的演进</h2>
+<p>首期 Fact 使用可读陈述、适用范围和来源引用。试点从发布快照中取 J1 的原文和用例标题生成候选，标题只用于帮助定位业务范围。正式事实需确认主体、属性、值、单位、例外、生效时间及权威依据。对于同名但条件不同的业务规则，应拆分身份。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>关系</th>
+<th>允许用途</th>
+<th>禁止自动推断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>related</code> 相关</td>
+<td>提供复核线索</td>
+<td>同义或同时改写</td>
+</tr>
+<tr>
+<td><code>equivalent</code> 等价</td>
+<td>在相同条件和审核范围内建议附加目标</td>
+<td>跨业务对象、跨时间范围自动扩张</td>
+</tr>
+<tr>
+<td><code>contradicts</code> 冲突</td>
+<td>提示核查依据、设计冲突实验</td>
+<td>直接选定正确一方</td>
+</tr>
+<tr>
+<td><code>depends_on</code> 依赖</td>
+<td>识别受影响的流程和任务</td>
+<td>依赖者也必须改写</td>
+</tr>
+<tr>
+<td><code>overrides / supersedes</code> 覆盖或替代</td>
+<td>标注优先级、适用时间和版本关系</td>
+<td>自动改写历史实验结果</td>
+</tr>
+</tbody>
+</table></div>
+<p>关系两端必须存在，保留来源和审核状态。当前样例只校验端点并保存关系，查询不沿边扩大范围。以后增加 Procedure、Instruction 或 Preference 时，由各自的信息定义声明新字段及验证方式。动态信息如记忆命中和实际工具返回，在运行期由 Observation 记录，再引用相应组件。</p>
+</section><section id="s7"><h2><em>07</em>M1 到 M2 的接口</h2>
+<figure><div class="wide"><svg viewBox="0 0 920 321" role="img" aria-label="M1 对接 M2 的选择流程" xmlns="http://www.w3.org/2000/svg"><rect x="26.5" y="16" width="255" height="60" rx="8" class="box "/><text x="154" y="41" class="lbl " text-anchor="middle">任务与信息选择器</text><text x="154" y="62" class="sub " text-anchor="middle">uid · information</text><rect x="26.5" y="127" width="255" height="60" rx="8" class="box "/><text x="154" y="152" class="lbl " text-anchor="middle">冻结的源快照</text><text x="154" y="173" class="sub " text-anchor="middle">source_fp</text><rect x="330.5" y="72" width="253" height="60" rx="8" class="box main"/><text x="457" y="97" class="lbl main" text-anchor="middle">M1 查找与审核</text><text x="457" y="118" class="sub main" text-anchor="middle">核对实际资源和能力</text><path d="M282 46H305V102H328" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M282 157H305V102H328" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="636.5" y="72" width="253" height="60" rx="8" class="box main"/><text x="763" y="97" class="lbl main" text-anchor="middle">M2 检查分组差异</text><text x="763" y="118" class="sub main" text-anchor="middle">验证 C 严格包含 B</text><path d="M585 102H634" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="636.5" y="238" width="253" height="60" rx="8" class="box data"/><text x="763" y="263" class="lbl data" text-anchor="middle">纳入计划</text><text x="763" y="284" class="sub data" text-anchor="middle">冻结目标位置和对比范围</text><path d="M763 133V235" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="330.5" y="238" width="253" height="60" rx="8" class="box "/><text x="457" y="263" class="lbl " text-anchor="middle">缺口清单</text><text x="457" y="284" class="sub " text-anchor="middle">未审核 · 已失效 · 无增量</text><path d="M457 133V235" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" stroke-dasharray="5 4"/><path d="M695 133V204H532V235" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" stroke-dasharray="5 4"/></svg></div></figure>
+<p class="cap"><strong>图 3　M1 输出位置，M2 决定哪些位置属于哪组。</strong> M1 无权通过修改源定义来改变评测答案。M2 只能引用一次已锁定的源快照。M3 在实际复制和写入前再次核对该快照与目标范围。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th>输入</th>
+<th>输出及失败语义</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>编译快照</td>
+<td>类型定义、组件、信息、规则、关系及有效资源</td>
+<td><code>SourceSnapshot</code> 或结构、引用、定位错误</td>
+</tr>
+<tr>
+<td>双向查询</td>
+<td>源快照，组件 ID 或信息 ID</td>
+<td>按位置返回结果，可附审核状态。空集合只表示当前范围无映射</td>
+</tr>
+<tr>
+<td>目标选择</td>
+<td>已冻结快照、重新读取的当前资产、确认的绑定 ID</td>
+<td>返回去歧义的区间集合。旧快照、未审核和重叠目标均阻断</td>
+</tr>
+<tr>
+<td>比较清单</td>
+<td>同一盘点范围的两份快照</td>
+<td>新增、移出和变更 ID。无权限或范围不同时应由上层拒绝比较</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>对上次三组实验的影响。</strong> A 组显式移除接管的 J1。B 组使用已确认的目标集合。C 组在 B 组基础上增加其他已审核的同义位置，且必须产生额外的实际差异。多次重复命中一条表注无法自动构成 C 组。样例中的真实映射尚未审核，因此不能直接进入受控执行。</p>
+</section><section id="s8"><h2><em>08</em>可复验交付与限制</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>交付物</th>
+<th>可以检查的内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="22-source/source.schema.yaml">source.schema.yaml</a></td>
+<td>输入包与快照的结构边界、必填项和枚举</td>
+</tr>
+<tr>
+<td><a href="22-source/registry.yaml">registry.yaml</a></td>
+<td>Skill、Memory、Tool、Fact 的定义与能力声明</td>
+</tr>
+<tr>
+<td><a href="22-source/examples.yaml">examples.yaml</a></td>
+<td>两个缩小的业务样例和两种只读扩展样例，不含真实用户记忆</td>
+</tr>
+<tr>
+<td><a href="22-source/reference.py">reference.py</a></td>
+<td>只读编译、定位、查询、选择和清单比较</td>
+</tr>
+<tr>
+<td><a href="22-source/verify.py">verify.py</a></td>
+<td>16 项离线检查，仅用合成数据</td>
+</tr>
+</tbody>
+</table></div>
+<p>在仓库根目录执行，需 Python 3.10+、PyYAML 和支持 Draft 2020-12 的 jsonschema。新增依赖只用于参考模型。前两条可独立运行，后两条还需第 21 号试点的本地快照和 Skill 基底。</p>
+<pre><code class="language-powershell">python -B doc/22-source/verify.py -v
+python -B doc/22-source/reference.py
+python -B doc/22-source/reference.py --pilot --information deposit.deadline
+python -B doc/22-source/reference.py --pilot --component skill.trade-incoterms
+</code></pre>
+<p><strong>验证结果。</strong> 合成样例 16 项检查通过，覆盖命中数错误、字节边界、原文变化、未确认状态、重复注册、能力不足、未知实现、关系悬空、区间重叠、清单变化、快照独立性和位置篡改。10 题真实数据检查只验证定位与查询，没有调用模型，没有写入 Skill 或评分库。</p>
+<p><strong>进入生产实现前仍需完成</strong> 持久化审核与变更失效、正式基底盘点、解析器实现版本锁定、跨语言指纹对拍、Runner 接入以及实际曝光观测。Memory 与 Tool 目前只用于验证登记、变化发现和能力边界，不读写在线资源。</p></section><footer>Agent_Eval V2　/　M1 详细设计稿 0.1<a href="#top">返回顶部 ↑</a></footer></main></div><script>const links=[...document.querySelectorAll('nav a')],sects=[...document.querySelectorAll('main > section[id]')];
+function index(){let n=0;sects.forEach((s,i)=>{if(s.getBoundingClientRect().top<110)n=i});links.forEach((a,i)=>a.classList.toggle('on',n===i))}
+addEventListener('scroll',index,{passive:true});index()
+const labels={"air.volumetric_weight": "\u7a7a\u8fd0\u4f53\u79ef\u91cd", "cif.insurance": "CIF\u6295\u4fdd\u52a0\u6210", "cif.risk_transfer": "CIF\u98ce\u9669\u8f6c\u79fb", "contract.limitation": "\u8bc9\u8bbc\u65f6\u6548", "customs.validity": "\u9884\u88c1\u5b9a\u6548\u529b", "deposit.deadline": "\u4fdd\u8bc1\u91d1\u56de\u6b3e\u65f6\u6548", "documents.deadline": "\u4ea4\u5355\u671f\u9ed8\u8ba4", "fee.confirmation": "\u8d39\u7528\u786e\u8ba4\u5355\u65f6\u6548", "loan.arrival": "\u8d44\u65b9\u653e\u6b3e\u65f6\u6548", "service.discount": "\u7a7f\u884c\u6298\u6263"};
+const occurrences=[{"component": "skill.lvyue-ticket-settlement", "information": "deposit.deadline", "binding": "j1.ec-0401", "start": 4061, "end": 4112}, {"component": "skill.lvyue-ticket-settlement", "information": "deposit.deadline", "binding": "j1.ec-0401", "start": 4199, "end": 4250}, {"component": "skill.lvyue-ticket-settlement", "information": "deposit.deadline", "binding": "j1.ec-0401", "start": 4337, "end": 4388}, {"component": "skill.lvyue-ticket-settlement", "information": "deposit.deadline", "binding": "j1.ec-0401", "start": 4475, "end": 4526}, {"component": "skill.lvyue-ticket-settlement", "information": "deposit.deadline", "binding": "j1.ec-0401", "start": 4613, "end": 4664}, {"component": "skill.lvyue-ticket-settlement", "information": "deposit.deadline", "binding": "j1.ec-0401", "start": 4751, "end": 4802}, {"component": "skill.lvyue-postloan-paths", "information": "fee.confirmation", "binding": "j1.ec-0402", "start": 1206, "end": 1236}, {"component": "skill.lvyue-rules-finance", "information": "loan.arrival", "binding": "j1.ec-0403", "start": 6006, "end": 6032}, {"component": "skill.lvyue-service-policy", "information": "service.discount", "binding": "j1.ec-0404", "start": 1575, "end": 1602}, {"component": "skill.lvyue-service-policy", "information": "service.discount", "binding": "j1.ec-0404", "start": 10289, "end": 10316}, {"component": "skill.lvyue-service-policy", "information": "service.discount", "binding": "j1.ec-0404", "start": 12338, "end": 12365}, {"component": "skill.lvyue-service-policy", "information": "service.discount", "binding": "j1.ec-0404", "start": 15147, "end": 15174}, {"component": "skill.lvyue-service-policy", "information": "service.discount", "binding": "j1.ec-0404", "start": 18506, "end": 18533}, {"component": "skill.lvyue-service-policy", "information": "service.discount", "binding": "j1.ec-0404", "start": 34414, "end": 34441}, {"component": "skill.lvyue-service-policy", "information": "service.discount", "binding": "j1.ec-0404", "start": 36568, "end": 36595}, {"component": "skill.lvyue-service-policy", "information": "service.discount", "binding": "j1.ec-0404", "start": 39645, "end": 39672}, {"component": "skill.lvyue-service-policy", "information": "service.discount", "binding": "j1.ec-0404", "start": 46892, "end": 46919}, {"component": "skill.lvyue-service-policy", "information": "service.discount", "binding": "j1.ec-0404", "start": 49114, "end": 49141}, {"component": "skill.lvyue-service-policy", "information": "service.discount", "binding": "j1.ec-0404", "start": 52295, "end": 52322}, {"component": "skill.trade-incoterms", "information": "cif.risk_transfer", "binding": "j1.ec-0501", "start": 7012, "end": 7051}, {"component": "skill.trade-incoterms", "information": "cif.insurance", "binding": "j1.ec-0506", "start": 7227, "end": 7252}, {"component": "skill.trade-documents", "information": "documents.deadline", "binding": "j1.ec-0606", "start": 10296, "end": 10342}, {"component": "skill.trade-regulations", "information": "contract.limitation", "binding": "j1.ec-0611", "start": 4234, "end": 4264}, {"component": "skill.trade-customs", "information": "customs.validity", "binding": "j1.ec-0721", "start": 3235, "end": 3268}, {"component": "skill.trade-logistics", "information": "air.volumetric_weight", "binding": "j1.ec-0722", "start": 5604, "end": 5629}];
+
+const by=document.querySelector('#dir'),target=document.querySelector('#target');
+const unique=(list)=>[...new Set(list)].sort();
+function draw(){
+ const other=by.value==='information'?'component':'information', matches=occurrences.filter(row=>row[by.value]===target.value),names=unique(matches.map(x=>x[other]));
+ document.querySelector('#summary').textContent=names.length+(other==='component'?' 个组件':' 条信息')+' · '+matches.length+' 个候选位置';
+ const locs=document.querySelector('#locs');locs.replaceChildren();
+ names.forEach(n=>{
+ const hits=matches.filter(x=>x[other]===n);
+ const el=document.createElement('div');el.className='entry';
+ const b=document.createElement('b');b.textContent=labels[n]?labels[n]+' · '+n:n;el.append(b);
+ const label=document.createElement('span');label.textContent=hits[0].binding+' · '+hits.length+' 处';el.append(label);
+ const spans=document.createElement('div');spans.className='ranges';
+ hits.forEach(x=>{const code=document.createElement('code');code.textContent='['+x.start+', '+x.end+')';spans.append(code)});
+ el.append(spans);locs.append(el);
+ });
+}
+function populate(){
+ const opts=unique(occurrences.map(x=>x[by.value]));
+ target.replaceChildren(...opts.map(n=>new Option(labels[n]?labels[n]+'  ·  '+n:n,n)));
+ target.value=by.value==='information'?'deposit.deadline':'skill.trade-incoterms';draw();
+}
+by.onchange=populate;target.onchange=draw;populate();
+</script></body></html>

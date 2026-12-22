@@ -1,0 +1,41 @@
+# 两个缩小的合成例子。只用于检验结构和定位，评审状态均为示例数据。
+resources:
+  fixture/settlement.md: |
+    票结示例
+    甲表注释：最长回款期限 T+5。
+    乙表注释：最长回款期限 T+5。
+  fixture/logistics.md: |
+    示例空运默认：体积除以 6000
+    示例快递默认：体积除以 5000
+  fixture/tool.json: '{"name":"quote","input":"shipment_id"}'
+  fixture/memory.json: '{"scope":"session","slots":["preferred_unit"]}'
+components:
+  - {id: skill.settlement, revision: 1, definition: skill@1.0.0, origin: fixture/settlement.md}
+  - {id: skill.logistics, revision: 1, definition: skill@1.0.0, origin: fixture/logistics.md}
+  - {id: tool.quote, revision: 1, definition: tool@1.0.0, origin: fixture/tool.json}
+  - {id: memory.session, revision: 1, definition: memory@1.0.0, origin: fixture/memory.json}
+information:
+  - {id: deposit.deadline, revision: 1, definition: fact@1.0.0, statement: 回款期限 T+5, scope: 示例票结, provenance: fixture.settlement}
+  - {id: air.divisor, revision: 1, definition: fact@1.0.0, statement: 除数 6000, scope: 示例空运默认, provenance: fixture.logistics}
+  - {id: express.divisor, revision: 1, definition: fact@1.0.0, statement: 除数 5000, scope: 示例快递默认, provenance: fixture.logistics}
+bindings:
+  - id: deadline.tables
+    component: skill.settlement
+    information: deposit.deadline
+    node: document
+    locator: {type: exact_utf8, match: 最长回款期限 T+5, expected_count: 2}
+    review: confirmed
+  - id: divisor.air
+    component: skill.logistics
+    information: air.divisor
+    node: document
+    locator: {type: exact_utf8, match: 体积除以 6000, expected_count: 1}
+    review: confirmed
+  - id: divisor.express
+    component: skill.logistics
+    information: express.divisor
+    node: document
+    locator: {type: exact_utf8, match: 体积除以 5000, expected_count: 1}
+    review: candidate
+relations:
+  - {id: divisor.context, from: air.divisor, predicate: related, to: express.divisor, scope: 体积计费示例, evidence: fixture.logistics, review: confirmed}

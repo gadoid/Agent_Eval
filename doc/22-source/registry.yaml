@@ -1,0 +1,29 @@
+# 离线演示用。静态目录能登记 Memory 和 Tool，但不具备读写在线服务的能力。
+- kind: ComponentDefinition
+  id: skill
+  version: 1.0.0
+  schema_ref: component
+  implementation_ref: utf8-document
+  requires: [bytes.read]
+  provides: [source.index, source.locate]
+- kind: ComponentDefinition
+  id: memory
+  version: 1.0.0
+  schema_ref: component
+  implementation_ref: catalog
+  requires: []
+  provides: [source.index]
+- kind: ComponentDefinition
+  id: tool
+  version: 1.0.0
+  schema_ref: component
+  implementation_ref: catalog
+  requires: []
+  provides: [source.index]
+- kind: InformationDefinition
+  id: fact
+  version: 1.0.0
+  schema_ref: information
+  implementation_ref: statement
+  requires: []
+  provides: [information.describe]

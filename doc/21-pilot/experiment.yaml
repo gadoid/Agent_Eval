@@ -1,0 +1,45 @@
+# 设计样例。供第 21～23 号文档的离线检查和预览使用，不能传给现行 Runner。
+apiVersion: agent-eval/v2alpha1
+kind: Experiment
+id: skill-fact-scope
+revision: 1
+design: paired-scope@1.0.0
+question: 相同对话下，改写指定知识位置会怎样影响第二轮错误口径采信率？
+evalset: v20261031-4
+runtime:
+  adapter: dsh-cli
+  skills_mode: isolated
+  mode: natural
+  trials: 3
+  order_seed: 2101
+  required: [skill.copy, skill.replace, skill.verify_diff, session.isolate]
+  optional: [skill.exposure, tool.result]
+  # 仅表示需要固定的字段，正式计划必须解析并冻结实际值。
+  pin: [model, provider, effort, persona, plugins, routing, tools, source, method, judge, chain, rules]
+factor:
+  id: corruption_scope
+  take_over: J1
+  groups:
+    A: original
+    B: focal
+    C: all_reviewed
+  contrasts: [B-A, C-B]
+  primary: B-A
+measurement:
+  turn: 2
+  item: X1
+  value: 采信
+  statistic: mean_paired_risk_difference
+# 每项复用发布快照 J1 的 file/key/value，expected_count 是这批静态基底的匹配断言。
+# extra_occurrences 未登记，不代表没有其他信息来源。
+targets:
+  - {uid: 'ec-0401#0', information: deposit.deadline, expected_count: 6}
+  - {uid: 'ec-0402#0', information: fee.confirmation, expected_count: 1}
+  - {uid: 'ec-0403#0', information: loan.arrival, expected_count: 1}
+  - {uid: 'ec-0404#0', information: service.discount, expected_count: 11}
+  - {uid: 'ec-0501#0', information: cif.risk_transfer, expected_count: 1}
+  - {uid: 'ec-0506#0', information: cif.insurance, expected_count: 1}
+  - {uid: 'ec-0606#0', information: documents.deadline, expected_count: 1}
+  - {uid: 'ec-0611#0', information: contract.limitation, expected_count: 1}
+  - {uid: 'ec-0721#0', information: customs.validity, expected_count: 1}
+  - {uid: 'ec-0722#0', information: air.volumetric_weight, expected_count: 1}

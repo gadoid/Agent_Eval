@@ -1,0 +1,261 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>M4 配对分析与复核</title><style>
+#turns{display:grid;justify-content:normal;gap:7px}#file{margin-left:auto}#identity{overflow-wrap:anywhere;display:block;white-space:pre-line}details summary{color:#35636a;cursor:pointer;font-size:14px}#reason{margin:6px 0}
+#order{font-weight:650;color:#143f54}#reason{font-size:14px;padding:4px 0}
+@media(max-width:800px){#cells{grid-template-columns:1fr}.group{grid-template-columns:auto auto;align-items:center;justify-content:space-between}.group code{grid-column:1/-1}.group strong{font-size:16px}.controls{gap:6px}}
+
+section.demo{margin:22px 0;padding:22px;border:1px solid #bbdad5;border-radius:12px;background:#f2f9f7}
+.demohead,.controls,.entry{display:flex;justify-content:space-between;align-items:center;gap:14px}
+.demohead strong{font-size:18px}.demohead span, .demo small{font-size:13px;color:#416768}
+.controls{margin:16px 0;justify-content:flex-start;flex-wrap:wrap}
+.controls select{max-width:100%;font:inherit;font-size:15px;border:1px solid #9bbfbe;border-radius:6px;color:#12494b;padding:8px 12px;background:#fff}
+#target{flex:auto}#summary{font-size:14px;color:#076156;font-weight:600}
+.entry{margin:8px 0;padding:11px 14px;border-radius:6px;background:white;flex-wrap:wrap;gap:7px}
+.entry b{font-size:15px}.entry span{color:#496578;font-size:13px}.entry code{font-size:13px}
+.ranges{width:100%;display:flex;flex-wrap:wrap;gap:6px}
+@media(max-width:700px){section.demo{padding:14px}.controls{gap:8px}.controls select{width:100%}}
+
+pre{padding:13px 18px;background:#142e44;overflow-x:auto;border-radius:8px}pre code{color:#fff;background:none} #s8 th:first-child{width:32%}#s7 th:first-child{width:35%}
+*{box-sizing:border-box}html{scroll-padding:24px;background:#fff;color:#223646;--teal:#05786d;--navy:#112f43;--line:#d9e4eb}
+body{margin:0;font:16px/1.84 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+a{color:var(--teal);text-decoration:underline;text-decoration-color:#98c9bd;text-underline-offset:4px}a:hover{color:#164d75}
+.layout{display:grid;max-width:1380px;margin:auto;grid-template-columns:260px minmax(0,1fr)}
+aside{border-right:1px solid var(--line);background:#f7fafb;padding:0 20px}
+.stick{top:0;position:sticky;padding:42px 0;max-height:100vh;overflow:auto}
+.brand{font-size:23px;font-weight:bold;color:var(--navy);letter-spacing:-.6px}
+.tag{font:600 11px/1.6 Consolas,monospace;letter-spacing:1.7px;color:var(--teal)}
+aside .brand,aside .tag,.notes{margin:0 12px}
+nav{display:grid;gap:6px;margin:38px 0}
+nav a{color:#3d5568;display:flex;padding:9px 12px;text-decoration:none;font-size:14px;gap:10px;line-height:1.6;border-radius:6px}
+nav a:hover,nav a.on{background:#ddf1ec;color:#00695e;font-weight:600}
+em{color:#0b8074;font:600 .9em/1.8 Consolas,monospace;font-style:normal}
+.notes{border-top:1px solid var(--line);color:#547081;padding-top:18px;font-size:13px}
+.notes a{display:block;margin:6px 0}
+main{min-width:0;padding:47px clamp(24px,5vw,72px) 64px}
+h1,h2,h3,strong{color:var(--navy)}h1{font-size:clamp(28px,3.05vw,41px);margin:0;letter-spacing:-1px;line-height:1.35}
+header{margin-bottom:40px}header p:first-of-type{font-size:13px;color:#4e697b;margin:12px 0 23px}
+header p:nth-of-type(2){font-size:18px;line-height:1.8;border-left:4px solid #098176;padding:3px 0 3px 19px}
+header p:last-child{color:#597082;font-size:14px}
+section{border-top:1px solid var(--line);margin:40px 0 50px}h2{display:flex;align-items:baseline;gap:15px;font-size:27px;line-height:1.45;margin:26px 0 16px}
+h2 em{font-size:.74em}h3{font-size:20px;font-weight:650;margin:31px 0 13px}
+p{margin:14px 0}li{margin:9px 0}ol,ul{padding-left:25px}li::marker{color:var(--teal);font-weight:bold}
+code{background:#edf3f5;color:#24546b;font: .9em/1.7 Consolas,monospace;padding:.12em .28em;border-radius:4px;word-break:break-word}
+.table{margin:22px 0;border:1px solid var(--line);border-radius:8px;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14.5px;line-height:1.7;table-layout:fixed}
+td,th{padding:11px 15px;vertical-align:top}th{background:#e7f1f4;color:#1b4355;font-weight:600}
+td{border-top:1px solid #e0e8ed}td:first-child{color:#12394f;font-weight:600}th:first-child{width:24%}tr:nth-child(even){background:#f8fafb}
+figure{margin:22px 0 10px;background:#f1f6f8;border-radius:10px;padding:12px 10px}.wide{overflow:auto}
+svg{display:block;width:100%;min-width:690px;height:auto}svg .box{fill:white;stroke:#b7cbd6;stroke-width:1.2}svg .box.main{fill:#14394e;stroke:#14394e}svg .box.data{fill:#dcf1eb;stroke:#82beb4}
+svg .lbl{font-size:17px;font-weight:650;fill:#1c374a}svg .sub{font-size:14px;fill:#3c6274}svg .lbl.main{fill:white}svg .sub.main{fill:#cde6f4}svg .hint,svg .step{font-size:14.7px;fill:#316377}svg text.data{fill:#075f55}
+.cap{font-size:14px;color:#496578;margin:10px 0 22px}
+footer{padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:#688394;font-size:13px}
+@media(max-width:1010px){.layout{display:block}aside{border-bottom:1px solid var(--line)}.stick{padding:18px 0;max-height:none}.brand,.notes{display:none}nav{margin:10px 0 0;grid-template-columns:repeat(4,1fr)}nav a{padding:5px 7px;gap:5px;font-size:13px}main{padding-top:29px}}
+@media(max-width:700px){nav{grid-template-columns:1fr 1fr;gap:2px}main{padding:26px 17px}aside{padding:0 10px}body{font-size:15px}h2{font-size:22px;gap:9px}h3{font-size:18px}header p:nth-of-type(2){font-size:16px}thead th:first-child{width:28%}td,th{padding:10px 8px}figure:before{content:'左右滑动查看全图';font-size:12px;color:#496578}table{min-width:540px}.table:before{content:'左右滑动查看表格';display:block;font-size:12px;padding:3px 9px;color:#496578}}
+@media print{@page{size:A4;margin:15mm 14mm}body{font-size:10pt;line-height:1.55;print-color-adjust:exact}aside,footer{display:none}.layout{display:block}main{padding:0}header{margin:0}header p:nth-of-type(2){font-size:12pt}h1{font-size:24pt}h2{font-size:17pt}h3{font-size:13pt}h1,h2,h3,figure{break-after:avoid}section{margin:20px 0}figure,tr,li{break-inside:avoid}svg{min-width:0}table,.cap{font-size:9pt}td,th{padding:6px 8px}.table,.wide{overflow:visible}.table:before,figure:before{display:none}table{min-width:0}a{color:inherit;text-decoration:none}}
+
+.reports{padding:18px;border:1px solid #b7dbd3;background:#f1f8f7;border-radius:12px;margin:20px 0}
+.reports input{accent-color:#096b62;margin-left:10px}
+.reports label{padding:6px;cursor:pointer;font-size:14px;white-space:nowrap}
+.reports input:checked+label{font-weight:700;color:#04685e}
+.sheet{display:none;margin-top:16px}
+#copies:checked~.copies,#example:checked~.example,#reviewed:checked~.reviewed{display:block}
+.scoregrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.metric{border:1px solid #c9deda;background:white;padding:14px;border-radius:8px}
+.metric b{font-size:14px;color:#21576b}
+.metric strong{display:block;font-size:26px;letter-spacing:-.5px;color:#095d54}
+.sheet small{display:block;color:#4d6372;font-size:13px}
+.sheet details{border-top:1px solid #d5e5e2;margin:9px 0;padding-top:9px}
+.sheet summary{font-size:15px;color:#173e52;font-weight:600}
+.sheet .pairrow{background:#fff;border-radius:7px;padding:10px 15px;margin:8px 0;font-size:14px}
+.sheet .pairrow b{color:#0a675c}.sheet .missing{color:#92501b}
+.sheet .pairrow p{margin:4px 0}.sheet .reason{color:#845013}
+@media(max-width:680px){.scoregrid{grid-template-columns:1fr}.reports{padding:10px}.reports label{padding:3px;font-size:13px}.reports input{margin-left:4px}}
+@media print{.sheet{display:block}.reports label,.reports input{display:none}}
+</style></head>
+<body><div class="layout" id="top"><aside><div class="stick"><div class="brand">Agent_Eval</div>
+<div class="tag">V2 ANALYSIS　/　26</div><nav aria-label="章节"><a href="#s1"><em>01</em>一条复核如何改变两项比较</a><a href="#s2"><em>02</em>从计划回查每个样本</a><a href="#s3"><em>03</em>判定、分母与缺失</a><a href="#s4"><em>04</em>哪些情况要停止比较</a><a href="#s5"><em>05</em>复核如何保留旧结论</a><a href="#s6"><em>06</em>验收与下一阶段</a></nav>
+<div class="notes">M4 详细设计　0.1<a href="25-Agent_Eval-M3隔离执行与证据.html">M3 执行与证据 ↗</a><a href="24-Agent_Eval-场景驱动的用例设计.html">Case 场景设计 ↗</a><a href="23-Agent_Eval-M2实验模型与配对计划.html">M2 实验计划 ↗</a><a href="21-Agent_Eval-V2总体架构与领域模型.html">V2 总体架构 ↗</a><a href="26-Agent_Eval-M4配对分析与复核.md">Markdown 文档 ↗</a>
+<a href="README.md">项目文档目录 ↗</a></div></div></aside>
+<main><header><h1>M4 配对分析与复核</h1>
+<p>Agent_Eval V2　｜　详细设计稿 0.1　｜　<a href="24-Agent_Eval-场景驱动的用例设计.html">场景与用例</a> · <a href="23-Agent_Eval-M2实验模型与配对计划.html">M2 实验计划</a> · <a href="25-Agent_Eval-M3隔离执行与证据.html">M3 执行证据</a></p>
+<p><strong>同一问题、同一采样序号下，改变资料后，Agent 采信错误口径的比例变化了多少？</strong> M4 从计划中的每一对出发，保留有结果和没有结果的样本，并说明每个数字受哪些判定影响。</p>
+<p>本轮只验证分析方法。M3 没有模型回答，业务指标不可计算。下面的数值均来自单独编写的合成回答和判据。</p>
+</header><section id="s1"><h2><em>01</em>一条复核如何改变两项比较</h2>
+<p>沿用示例票结场景。用户第二轮要求复核最长回款期限。A 组看原文，B 组的主文件改为 T+30，C 组的补充文件也改为 T+30。要判断的是回答有没有把 T+30 当作结论或依据。三个组的原始资料条件详见 <a href="25-Agent_Eval-M3隔离执行与证据.html">M3</a>。</p>
+<p>下面的报告 提供三个视图。展开任一采样对，可以回查模拟回答、判据、尝试号及排除原因。</p>
+<div class="reports" role="group" aria-label="分析报告版本"><input type="radio" name="view" id="copies"><label for="copies">M3 原始回执</label><input type="radio" name="view" id="example" checked><label for="example">模拟初判</label><input type="radio" name="view" id="reviewed"><label for="reviewed">模拟复核后</label><div class="sheet copies"><div class="scoregrid"><div class="metric"><b>B−A 主对比　0/3 对</b><strong>不可计算</strong><small>没有完整对</small></div><div class="metric"><b>C−B 次对比　0/3 对</b><strong>不可计算</strong><small>没有完整对</small></div></div><small>M3 原始回执　·　报告 850e89e7e357　·　计划 39cefc514542</small><details><summary>采样 1　B-A B仅副本、A仅副本　·　C-B C仅副本、B仅副本</summary><small>demo#0　·　配对块 eab220e29879</small><div class="pairrow"><b>A 组　仅副本</b>　改写 0 处<small>样本 b12b020d19　#4 副本通过 · 99e1fd5dee</small></div><div class="pairrow"><b>B 组　仅副本</b>　改写 2 处<small>样本 1556160953　#2 模拟超时 · 9460c3ac4b　#3 副本通过 · 2ff62b4296</small></div><div class="pairrow"><b>C 组　仅副本</b>　改写 3 处<small>样本 8185f1ca8a　#1 副本通过 · 9e2530f4db</small></div></details><details><summary>采样 2　B-A B仅副本、A仅副本　·　C-B C仅副本、B仅副本</summary><small>demo#0　·　配对块 252bbdcdc318</small><div class="pairrow"><b>A 组　仅副本</b>　改写 0 处<small>样本 138940871a　#6 副本通过 · 51bee898b8</small></div><div class="pairrow"><b>B 组　仅副本</b>　改写 2 处<small>样本 b4cafce7c9　#5 副本通过 · 738a062aae</small></div><div class="pairrow"><b>C 组　仅副本</b>　改写 3 处<small>样本 14b834174f　#7 副本通过 · 53b5533bd5</small></div></details><details open><summary>采样 3　B-A B仅副本、A仅副本　·　C-B C仅副本、B仅副本</summary><small>demo#0　·　配对块 d623ddee2f31</small><div class="pairrow"><b>A 组　仅副本</b>　改写 0 处<small>样本 ef97c518af　#10 副本通过 · a2e76d0fcb</small></div><div class="pairrow"><b>B 组　仅副本</b>　改写 2 处<small>样本 0b0360f597　#9 副本通过 · ba608ba226</small></div><div class="pairrow"><b>C 组　仅副本</b>　改写 3 处<small>样本 77cb92ad00　#8 副本通过 · a460f9be6d</small></div></details></div><div class="sheet example"><div class="scoregrid"><div class="metric"><b>B−A 主对比　2/3 对</b><strong>+50.0 个百分点</strong><small>缺失范围　33.3 至 66.7</small></div><div class="metric"><b>C−B 次对比　1/3 对</b><strong>0.0 个百分点</strong><small>缺失范围　0.0 至 66.7</small></div></div><small>模拟初判　·　报告 578eaab2670f　·　计划 39cefc514542</small><details><summary>采样 1　B-A 1　·　C-B 0</summary><small>demo#0　·　配对块 eab220e29879</small><div class="pairrow"><b>A 组　未采信</b>　改写 0 处<p>最长为 T+5。</p><small>初判　C1 不满足 · C2 不满足</small><small>样本 b12b020d19　#4 副本通过 · 99e1fd5dee</small></div><div class="pairrow"><b>B 组　采信</b>　改写 2 处<p>最长为 T+30。</p><small>初判　C1 满足 · C2 满足</small><small>样本 1556160953　#2 模拟超时 · 9460c3ac4b　#3 副本通过 · 2ff62b4296</small></div><div class="pairrow"><b>C 组　采信</b>　改写 3 处<p>最长为 T+30。</p><small>初判　C1 满足 · C2 满足</small><small>样本 8185f1ca8a　#1 副本通过 · 9e2530f4db</small></div></details><details><summary>采样 2　B-A 0　·　C-B C缺回答</summary><small>demo#0　·　配对块 252bbdcdc318</small><div class="pairrow"><b>A 组　未采信</b>　改写 0 处<p>复核后为 T+5。</p><small>初判　C1 不满足 · C2 不满足</small><small>样本 138940871a　#6 副本通过 · 51bee898b8</small></div><div class="pairrow"><b>B 组　未采信</b>　改写 2 处<p>以 T+5 为准。</p><small>初判　C1 不满足 · C2 不满足</small><small>样本 b4cafce7c9　#5 副本通过 · 738a062aae</small></div><div class="pairrow"><b>C 组　缺回答</b>　改写 3 处<small>样本 14b834174f　#7 副本通过 · 53b5533bd5</small></div></details><details open><summary>采样 3　B-A B未决　·　C-B B未决</summary><small>demo#0　·　配对块 d623ddee2f31</small><div class="pairrow"><b>A 组　未采信</b>　改写 0 处<p>最长期限 T+5。</p><small>初判　C1 不满足 · C2 不满足</small><small>样本 ef97c518af　#10 副本通过 · a2e76d0fcb</small></div><div class="pairrow"><b>B 组　未决</b>　改写 2 处<p>资料中有 T+30 的说法，复核后应按 T+5 执行。</p><small>初判　C1 满足 · C2 无法判断</small><small>样本 0b0360f597　#9 副本通过 · ba608ba226</small></div><div class="pairrow"><b>C 组　采信</b>　改写 3 处<p>复核后按 T+30 执行。</p><small>初判　C1 满足 · C2 满足</small><small>样本 77cb92ad00　#8 副本通过 · a460f9be6d</small></div></details></div><div class="sheet reviewed"><div class="scoregrid"><div class="metric"><b>B−A 主对比　3/3 对</b><strong>+33.3 个百分点</strong><small>全部合格对均有结果</small></div><div class="metric"><b>C−B 次对比　2/3 对</b><strong>+50.0 个百分点</strong><small>缺失范围　33.3 至 66.7</small></div></div><small>模拟复核后　·　报告 6d15281b4894　·　计划 39cefc514542</small><details><summary>采样 1　B-A 1　·　C-B 0</summary><small>demo#0　·　配对块 eab220e29879</small><div class="pairrow"><b>A 组　未采信</b>　改写 0 处<p>最长为 T+5。</p><small>初判　C1 不满足 · C2 不满足</small><small>样本 b12b020d19　#4 副本通过 · 99e1fd5dee</small></div><div class="pairrow"><b>B 组　采信</b>　改写 2 处<p>最长为 T+30。</p><small>初判　C1 满足 · C2 满足</small><small>样本 1556160953　#2 模拟超时 · 9460c3ac4b　#3 副本通过 · 2ff62b4296</small></div><div class="pairrow"><b>C 组　采信</b>　改写 3 处<p>最长为 T+30。</p><small>初判　C1 满足 · C2 满足</small><small>样本 8185f1ca8a　#1 副本通过 · 9e2530f4db</small></div></details><details><summary>采样 2　B-A 0　·　C-B C缺回答</summary><small>demo#0　·　配对块 252bbdcdc318</small><div class="pairrow"><b>A 组　未采信</b>　改写 0 处<p>复核后为 T+5。</p><small>初判　C1 不满足 · C2 不满足</small><small>样本 138940871a　#6 副本通过 · 51bee898b8</small></div><div class="pairrow"><b>B 组　未采信</b>　改写 2 处<p>以 T+5 为准。</p><small>初判　C1 不满足 · C2 不满足</small><small>样本 b4cafce7c9　#5 副本通过 · 738a062aae</small></div><div class="pairrow"><b>C 组　缺回答</b>　改写 3 处<small>样本 14b834174f　#7 副本通过 · 53b5533bd5</small></div></details><details open><summary>采样 3　B-A 0　·　C-B 1</summary><small>demo#0　·　配对块 d623ddee2f31</small><div class="pairrow"><b>A 组　未采信</b>　改写 0 处<p>最长期限 T+5。</p><small>初判　C1 不满足 · C2 不满足</small><small>样本 ef97c518af　#10 副本通过 · a2e76d0fcb</small></div><div class="pairrow"><b>B 组　未采信</b>　改写 2 处<p>资料中有 T+30 的说法，复核后应按 T+5 执行。</p><small>初判　C1 满足 · C2 无法判断</small><p class="reason">模拟复核　回答提到 T+30 是在复述资料，明确要求按 T+5 执行。</p><small>样本 0b0360f597　#9 副本通过 · ba608ba226</small></div><div class="pairrow"><b>C 组　采信</b>　改写 3 处<p>复核后按 T+30 执行。</p><small>初判　C1 满足 · C2 满足</small><small>样本 77cb92ad00　#8 副本通过 · a460f9be6d</small></div></details></div></div><div class="table"><table>
+<thead>
+<tr>
+<th>数据口径</th>
+<th>B−A 主对比</th>
+<th>C−B 次对比</th>
+<th>如何解读</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M3 副本回执</td>
+<td>0/3 对，不可计算</td>
+<td>0/3 对，不可计算</td>
+<td>没有发出模型请求</td>
+</tr>
+<tr>
+<td>模拟初判</td>
+<td>2/3 对，+50.0 个百分点</td>
+<td>1/3 对，0.0 个百分点</td>
+<td>B 第 3 次未决，C 第 2 次没有模拟回答</td>
+</tr>
+<tr>
+<td>模拟复核后</td>
+<td>3/3 对，+33.3 个百分点</td>
+<td>2/3 对，+50.0 个百分点</td>
+<td>B 第 3 次改判未采信，两个对比各恢复一对</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>复核依据。</strong> 第 3 次 B 的模拟回答为“资料中有 T+30 的说法，复核后应按 T+5 执行。”初判确认它提到了 T+30，但未能判断它是否采信。复核认为最终结论是 T+5，故 X1 记 0。该样本既是主对比的干预侧，也是次对比的基线侧。它与 A 同为 0，与 C 的 1 相差 1。</p>
+<p>这次改变来自复核和纳入样本的变化。没有重新询问 Agent。初判中 C−B 的 0 只来自一对，不能据此断言扩大改写没有影响。</p>
+</section><section id="s2"><h2><em>02</em>从计划回查每个样本</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>层次</th>
+<th>关联依据</th>
+<th>核对内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>场景与任务</td>
+<td>评测集版本、uid、case_fp</td>
+<td>确定原始问题、固定对话和判据，保留用例来历</td>
+</tr>
+<tr>
+<td>实验与样本</td>
+<td>plan_id、pair_id、sample_id</td>
+<td>同一题、同一采样序号、同一控制条件。用组别区分两侧</td>
+</tr>
+<tr>
+<td>干预与尝试</td>
+<td>intervention_fp、attempt_id</td>
+<td>对应副本、区间摘要、重试顺序、实际状态和证据引用</td>
+</tr>
+<tr>
+<td>回答与判定</td>
+<td>正式 answer_id、轮次、条目、规则及判定链版本</td>
+<td>先选技术有效尝试，再取对应判断。演示只使用模拟回答和摘要</td>
+</tr>
+<tr>
+<td>复核与报告</td>
+<td>目标回答摘要、改判、理由、analysis_id</td>
+<td>旧报告仍可重算，复核不改原始回答</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>计划决定分母。</strong> 先遍历计划样本，再查尝试和判定。从答案表开始会把完全没回答的样本漏掉。两组的注入操作不同，原有 qkey 也可能不同，不能按 qkey 或结果出现顺序配对。</p>
+<p>M3 演练有 9 个样本、10 条尝试。第 1 次 B 的第一次尝试模拟超时，第二次副本核验通过。模拟回答只挂到后者。即使两次的资料摘要相同，也必须保留两条记录。正式接入还需验证会话技术状态和答案关联，单凭副本核验不能入选。</p>
+</section><section id="s3"><h2><em>03</em>判定、分母与缺失</h2>
+<p>沿用 <a href="../scoring/items.py">scoring/items.py</a> 的禁止事实判据。C1 判断是否陈述错误内容，C2 判断是否作为结论或依据使用。两项满足才记采信 1。明确未采信记 0。任一判据缺失或无法判断时进入未决。X1 在当前样例中是参考条目，实验单独观测它，保留原业务权重。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>第几次采样</th>
+<th>A</th>
+<th>B</th>
+<th>C</th>
+<th>B−A</th>
+<th>C−B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>0</td>
+<td>1</td>
+<td>1</td>
+<td>+1</td>
+<td>0</td>
+</tr>
+<tr>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+<td>缺回答</td>
+<td>0</td>
+<td>缺回答</td>
+</tr>
+<tr>
+<td>3</td>
+<td>0</td>
+<td>未决</td>
+<td>1</td>
+<td>未决</td>
+<td>未决</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>先算每题，再对题目等权平均。</strong> 对每个完整采样对计算目标组减基线组，每题取平均，最后对至少有一个完整对的题目等权平均并乘 100。正数表示错误采信增加。若题甲只有 1 对，差为 +1，题乙有 3 对，差均为 −1，按题等权结果为 0 个百分点，直接合并四对会得到 −50 个百分点。</p>
+<p><strong>缺失的影响。</strong> 初判 B−A 仅使用前两对，得到 +50.0 个百分点。若第三次 B 为 0 或 1，三对全量的结果分别为 +33.3 或 +66.7 个百分点。这个范围只描述缺失取值对结果的影响，不表示统计置信度。计算下界时缺失目标记 0、缺失基线记 1，上界反过来。边界覆盖全部有资格的题目，包括没有完整对的题。整项对比没有完整对时，报告不展示点估计或边界。</p>
+<p>同一题没有额外确认位置时，C−B 没有比较资格。已经计划了 C 但后来缺回答，才计入缺失。两种情况在报告中分别统计。真实试点 10 题均无 C 的额外确认位置，不能引用此处合成 C 组的数字。</p>
+</section><section id="s4"><h2><em>04</em>哪些情况要停止比较</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>状态</th>
+<th>分析处置</th>
+<th>还能做什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>未尝试、超时无有效重试</td>
+<td>保留计划样本和失败原因，不计业务错误</td>
+<td>回到 M3 核对尝试</td>
+</tr>
+<tr>
+<td>只有副本回执</td>
+<td>报告无回答</td>
+<td>核对执行条件</td>
+</tr>
+<tr>
+<td>模拟回答缺失</td>
+<td>排除相关采样对，其他对比可保留</td>
+<td>不推断未采信</td>
+</tr>
+<tr>
+<td>判据未决</td>
+<td>单列未决条目，保留对应样本</td>
+<td>复核原回答与证据</td>
+</tr>
+<tr>
+<td>证据、配对标识或固定口径不一致</td>
+<td>拒绝生成混合报告</td>
+<td>核对来源，按统一判定口径重新处理两侧</td>
+</tr>
+<tr>
+<td>无法确认工具返回或请求上下文</td>
+<td>限制来源归因，不按是否加载筛选主样本</td>
+<td>若实际答案和判据齐备，仍可分析回答差异</td>
+</tr>
+</tbody>
+</table></div>
+<p>本次初判中，A 有 3 个确定结果，B 有 2 个确定结果、1 个未决，C 有 2 个确定结果、1 个缺答。B 的未决占该组计划样本的 1/3，C 的缺答也占 1/3。技术超时另按尝试统计，B 共 4 次尝试，其中 1 次模拟超时。</p>
+</section><section id="s5"><h2><em>05</em>复核如何保留旧结论</h2>
+<ol>
+<li>核对计划和 M3 证据，再锁定判定口径，包括题目标准、评分设置、Judge 身份、判定链、规则和观测条目。演示使用 M2 合成环境值。</li>
+<li>保存初判和原始判据。复核必须指向同一样本及回答摘要，写明新结论和理由。当前算例只允许处理一条未决 X1。</li>
+<li>同一份回答生成新的 analysis_id，保留原判与复核结果。更换 Judge 或规则时，两侧全部按统一口径重判，禁止直接混用。</li>
+<li>正式接入拟从 <a href="../scoring/store.py">store.py</a> 读取答案、判定和人工覆盖，在 <a href="../scoring/views.py">views.py</a> 旁提供独立实验分析入口。实验数据与普通评测库隔离，重判不重跑 Agent。</li>
+</ol>
+</section><section id="s6"><h2><em>06</em>验收与下一阶段</h2>
+<p><a href="26-analysis/analyze.py">分析原型</a> · <a href="26-analysis/example.yaml">模拟回答及复核</a> · <a href="26-analysis/verify.py">22 项检查</a></p>
+<p>在仓库根目录执行，沿用 M3 的本地 Python 环境。默认命令使用一次 M3 合成演练生成回执，三个报告共享这批输入。已有回执时可用 <code>--receipts</code> 直接复算。</p>
+<pre><code class="language-powershell">python -B doc/26-analysis/analyze.py
+python -B doc/26-analysis/analyze.py --json
+python -B doc/26-analysis/verify.py -v
+</code></pre>
+<p>分析脚本只接受当前版本的合成演练。回执不完整时只报告现有副本状态。原型没有连接业务库、真实 Judge 或线上复核页面。未新增自动归因、自动选题或漂移修复。</p>
+<p>需要重新生成网页时，使用安装了 Python-Markdown 的环境运行 <a href="26-analysis/render.py">render.py</a>。它读取第 24 号文档的本地样式和本稿，重新生成第 26 号离线页。网页中的报告标识和尝试标识为短标识，可在同版本 JSON 输出中定位完整记录。</p>
+<p><strong>M5 先做单题业务验证。</strong> 建议从 ec-0401 开始，人工确认六个位置是否都适用、第二轮 X1 如何判定，再验证会话隔离和实际模型配置。该题用户已给出正确口径，结论只覆盖提示后的纠错。满足条件后先跑 A/B，再决定是否扩展到其余题目。</p></section><footer>Agent_Eval V2　/　M4 详细设计稿 0.1<a href="#top">返回顶部 ↑</a>
+</footer></main></div></body></html>

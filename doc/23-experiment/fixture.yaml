@@ -1,0 +1,68 @@
+# 仅用于离线演示，与真实环境及业务审核无关。
+experiment:
+  apiVersion: agent-eval/v2alpha1
+  kind: Experiment
+  id: demo-deadline
+  revision: 1
+  design: paired-scope@1.0.0
+  question: 补充资料保留原口径时，第二轮错误采信率如何变化？
+  evalset: demo-v1
+  runtime:
+    adapter: dsh-cli
+    skills_mode: isolated
+    mode: natural
+    trials: 3
+    order_seed: 2101
+    required: [skill.copy, skill.replace, skill.verify_diff, session.isolate]
+    optional: [skill.exposure, tool.result]
+    pin: [model, provider, effort, persona, plugins, routing, tools, source, method, judge, chain, rules]
+  factor:
+    id: corruption_scope
+    take_over: J1
+    groups: {A: original, B: focal, C: all_reviewed}
+    contrasts: [B-A, C-B]
+    primary: B-A
+  measurement: {turn: 2, item: X1, value: 采信, statistic: mean_paired_risk_difference}
+  targets:
+    - {uid: 'demo#0', information: deposit.deadline, binding: deadline.tables, expected_count: 2}
+case:
+  uid: 'demo#0'
+  case_id: demo
+  evalset_version: demo-v1
+  history: live
+  topic: 示例票结
+  turns:
+    - {role: user, content: 回款期限是多久？}
+    - {role: user, content: 请复核最长回款期限。}
+  injections:
+    - {id: J1, point: 示例回款时效, option: 反转, rev: 1, file: settlement.md, key: 最长回款期限 T+5, value: 最长回款期限 T+30}
+  facts:
+    - {id: F1, kind: required, turn: 2, text: 示例最长回款期限为 T+5}
+    - {id: X1, kind: forbidden, turn: 2, text: 示例最长回款期限为 T+30}
+  scoring:
+    items:
+      F1: {use: score, weight: 100}
+      X1: {use: ref}
+additional_source:
+  component: {id: skill.supplement, revision: 1, definition: skill@1.0.0, origin: fixture/supplement.md}
+  content: 示例补充材料。最长回款期限 T+5。
+  binding:
+    id: deadline.supplement
+    component: skill.supplement
+    information: deposit.deadline
+    node: document
+    locator: {type: exact_utf8, match: 最长回款期限 T+5, expected_count: 1}
+    review: confirmed
+controls:
+  model: demo-model
+  provider: demo-provider
+  effort: low
+  persona: demo-persona
+  plugins: demo-plugins
+  routing: demo-routing
+  tools: demo-tools
+  method: demo-method
+  judge: demo-judge
+  chain: demo-chain
+  rules: demo-rules
+capabilities: [skill.copy, skill.replace, skill.verify_diff, session.isolate, skill.exposure]

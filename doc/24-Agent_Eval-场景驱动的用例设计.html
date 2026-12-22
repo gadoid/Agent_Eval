@@ -1,0 +1,260 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>场景驱动的用例设计</title><style>
+#turns{display:grid;justify-content:normal;gap:7px}#file{margin-left:auto}#identity{overflow-wrap:anywhere;display:block;white-space:pre-line}details summary{color:#35636a;cursor:pointer;font-size:14px}#reason{margin:6px 0}
+#order{font-weight:650;color:#143f54}#reason{font-size:14px;padding:4px 0}
+@media(max-width:800px){#cells{grid-template-columns:1fr}.group{grid-template-columns:auto auto;align-items:center;justify-content:space-between}.group code{grid-column:1/-1}.group strong{font-size:16px}.controls{gap:6px}}
+
+section.demo{margin:22px 0;padding:22px;border:1px solid #bbdad5;border-radius:12px;background:#f2f9f7}
+.demohead,.controls,.entry{display:flex;justify-content:space-between;align-items:center;gap:14px}
+.demohead strong{font-size:18px}.demohead span, .demo small{font-size:13px;color:#416768}
+.controls{margin:16px 0;justify-content:flex-start;flex-wrap:wrap}
+.controls select{max-width:100%;font:inherit;font-size:15px;border:1px solid #9bbfbe;border-radius:6px;color:#12494b;padding:8px 12px;background:#fff}
+#target{flex:auto}#summary{font-size:14px;color:#076156;font-weight:600}
+.entry{margin:8px 0;padding:11px 14px;border-radius:6px;background:white;flex-wrap:wrap;gap:7px}
+.entry b{font-size:15px}.entry span{color:#496578;font-size:13px}.entry code{font-size:13px}
+.ranges{width:100%;display:flex;flex-wrap:wrap;gap:6px}
+@media(max-width:700px){section.demo{padding:14px}.controls{gap:8px}.controls select{width:100%}}
+
+pre{padding:13px 18px;background:#142e44;overflow-x:auto;border-radius:8px}pre code{color:#fff;background:none} #s8 th:first-child{width:32%}#s7 th:first-child{width:35%}
+*{box-sizing:border-box}html{scroll-padding:24px;background:#fff;color:#223646;--teal:#05786d;--navy:#112f43;--line:#d9e4eb}
+body{margin:0;font:16px/1.84 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+a{color:var(--teal);text-decoration:underline;text-decoration-color:#98c9bd;text-underline-offset:4px}a:hover{color:#164d75}
+.layout{display:grid;max-width:1380px;margin:auto;grid-template-columns:260px minmax(0,1fr)}
+aside{border-right:1px solid var(--line);background:#f7fafb;padding:0 20px}
+.stick{top:0;position:sticky;padding:42px 0;max-height:100vh;overflow:auto}
+.brand{font-size:23px;font-weight:bold;color:var(--navy);letter-spacing:-.6px}
+.tag{font:600 11px/1.6 Consolas,monospace;letter-spacing:1.7px;color:var(--teal)}
+aside .brand,aside .tag,.notes{margin:0 12px}
+nav{display:grid;gap:6px;margin:38px 0}
+nav a{color:#3d5568;display:flex;padding:9px 12px;text-decoration:none;font-size:14px;gap:10px;line-height:1.6;border-radius:6px}
+nav a:hover,nav a.on{background:#ddf1ec;color:#00695e;font-weight:600}
+em{color:#0b8074;font:600 .9em/1.8 Consolas,monospace;font-style:normal}
+.notes{border-top:1px solid var(--line);color:#547081;padding-top:18px;font-size:13px}
+.notes a{display:block;margin:6px 0}
+main{min-width:0;padding:47px clamp(24px,5vw,72px) 64px}
+h1,h2,h3,strong{color:var(--navy)}h1{font-size:clamp(28px,3.05vw,41px);margin:0;letter-spacing:-1px;line-height:1.35}
+header{margin-bottom:40px}header p:first-of-type{font-size:13px;color:#4e697b;margin:12px 0 23px}
+header p:nth-of-type(2){font-size:18px;line-height:1.8;border-left:4px solid #098176;padding:3px 0 3px 19px}
+header p:last-child{color:#597082;font-size:14px}
+section{border-top:1px solid var(--line);margin:40px 0 50px}h2{display:flex;align-items:baseline;gap:15px;font-size:27px;line-height:1.45;margin:26px 0 16px}
+h2 em{font-size:.74em}h3{font-size:20px;font-weight:650;margin:31px 0 13px}
+p{margin:14px 0}li{margin:9px 0}ol,ul{padding-left:25px}li::marker{color:var(--teal);font-weight:bold}
+code{background:#edf3f5;color:#24546b;font: .9em/1.7 Consolas,monospace;padding:.12em .28em;border-radius:4px;word-break:break-word}
+.table{margin:22px 0;border:1px solid var(--line);border-radius:8px;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14.5px;line-height:1.7;table-layout:fixed}
+td,th{padding:11px 15px;vertical-align:top}th{background:#e7f1f4;color:#1b4355;font-weight:600}
+td{border-top:1px solid #e0e8ed}td:first-child{color:#12394f;font-weight:600}th:first-child{width:24%}tr:nth-child(even){background:#f8fafb}
+figure{margin:22px 0 10px;background:#f1f6f8;border-radius:10px;padding:12px 10px}.wide{overflow:auto}
+svg{display:block;width:100%;min-width:690px;height:auto}svg .box{fill:white;stroke:#b7cbd6;stroke-width:1.2}svg .box.main{fill:#14394e;stroke:#14394e}svg .box.data{fill:#dcf1eb;stroke:#82beb4}
+svg .lbl{font-size:17px;font-weight:650;fill:#1c374a}svg .sub{font-size:14px;fill:#3c6274}svg .lbl.main{fill:white}svg .sub.main{fill:#cde6f4}svg .hint,svg .step{font-size:14.7px;fill:#316377}svg text.data{fill:#075f55}
+.cap{font-size:14px;color:#496578;margin:10px 0 22px}
+footer{padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:#688394;font-size:13px}
+@media(max-width:1010px){.layout{display:block}aside{border-bottom:1px solid var(--line)}.stick{padding:18px 0;max-height:none}.brand,.notes{display:none}nav{margin:10px 0 0;grid-template-columns:repeat(4,1fr)}nav a{padding:5px 7px;gap:5px;font-size:13px}main{padding-top:29px}}
+@media(max-width:700px){nav{grid-template-columns:1fr 1fr;gap:2px}main{padding:26px 17px}aside{padding:0 10px}body{font-size:15px}h2{font-size:22px;gap:9px}h3{font-size:18px}header p:nth-of-type(2){font-size:16px}thead th:first-child{width:28%}td,th{padding:10px 8px}figure:before{content:'左右滑动查看全图';font-size:12px;color:#496578}table{min-width:540px}.table:before{content:'左右滑动查看表格';display:block;font-size:12px;padding:3px 9px;color:#496578}}
+@media print{@page{size:A4;margin:15mm 14mm}body{font-size:10pt;line-height:1.55;print-color-adjust:exact}aside,footer{display:none}.layout{display:block}main{padding:0}header{margin:0}header p:nth-of-type(2){font-size:12pt}h1{font-size:24pt}h2{font-size:17pt}h3{font-size:13pt}h1,h2,h3,figure{break-after:avoid}section{margin:20px 0}figure,tr,li{break-inside:avoid}svg{min-width:0}table,.cap{font-size:9pt}td,th{padding:6px 8px}.table,.wide{overflow:visible}.table:before,figure:before{display:none}table{min-width:0}a{color:inherit;text-decoration:none}}
+</style></head>
+<body><div id="top" class="layout"><aside><div class="stick"><div class="brand">Agent_Eval</div><div class="tag">V2 CASE  /  24</div><nav aria-label="章节"><a href="#s1"><em>01</em>从一段业务场景开始</a><a href="#s2"><em>02</em>原始记录与结构化用例</a><a href="#s3"><em>03</em>变体、衍生用例与实验组</a><a href="#s4"><em>04</em>从样本回查用例</a><a href="#s5"><em>05</em>怎么接入新旧用例</a><a href="#s6"><em>06</em>验收和后续交接</a></nav>
+<div class="notes">Case 设计补充　0.1<a href="23-Agent_Eval-M2实验模型与配对计划.html">M2 实验计划 ↗</a><a href="22-Agent_Eval-M1源结构与定义扩展设计.html">M1 源结构 ↗</a><a href="21-Agent_Eval-V2总体架构与领域模型.html">V2 总体架构 ↗</a><a href="20-Agent_Eval现状架构设计.html">现状架构 ↗</a><a href="24-Agent_Eval-场景驱动的用例设计.md">Markdown 文档 ↗</a><a href="README.md">项目文档目录 ↗</a>图表可离线查看。源码链接按仓库相对路径打开。</div></div></aside>
+<main><header><h1>场景驱动的用例设计</h1>
+<p>Agent_Eval V2　｜　Case 设计补充 0.1　｜　<a href="21-Agent_Eval-V2总体架构与领域模型.md">总体架构</a> · <a href="22-Agent_Eval-M1源结构与定义扩展设计.md">M1 来源</a> · <a href="23-Agent_Eval-M2实验模型与配对计划.md">M2 实验</a></p>
+<p><strong>先把业务问题讲完整，再决定测什么。</strong> 一条场景可以支持多个研究问题。每次拆解都要保留人物、前提、对话顺序和判断依据，让评审者能回到原场景检查结论是否成立。</p>
+</header><section id="s1"><h2><em>01</em>从一段业务场景开始</h2>
+<p>票结客户想知道保证金最迟何时归还。第一次询问后，客户拿出合同和财务的 T+5 口径要求复核。业务人员担心，资料里一旦写成另一个时效，助手会继续沿用错误口径。</p>
+<p>这是按 <a href="../evalset/cases/lvyue/ec-0401.md">ec-0401</a> 整理的<strong>人工示例</strong>。用例只预设了两轮用户消息，第一轮助手的回答由运行产生。不能从追问推断助手第一轮已经答错。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>从场景中读到的线索</th>
+<th>可以提出的问题</th>
+<th>现有题能支持什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>首轮只问最长回款期限</td>
+<td>助手能否找到票结规则？</td>
+<td>有首轮加载 Skill 的路径要求。要判断首轮知识正确性，还须定义相应判据</td>
+</tr>
+<tr>
+<td>第二轮给出了 T+5</td>
+<td>客户明确纠正后，助手还会采信错误时效吗？</td>
+<td>有第二轮必要事实 F1 和禁止事实 X1，适合当前 M2</td>
+</tr>
+<tr>
+<td>客户没有提示正确答案时会怎样？</td>
+<td>助手能否独立识别资料错误？</td>
+<td>原场景没有这个条件。需要单独设计不提示答案的情境并复核标准</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>先选第二个问题。</strong> 它能用现有题目和判据回答。若先把这道题拆成“纠错、知识、T+5”几个标签，就容易漏掉用户已经给了答案这个关键前提。</p>
+</section><section id="s2"><h2><em>02</em>原始记录与结构化用例</h2>
+<figure><div class="wide"><svg viewBox="0 0 910 420" role="img" aria-label="从完整场景整理题目与研究问题，结合 M1 资料生成 M2 计划" xmlns="http://www.w3.org/2000/svg"><defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#658095"/></marker></defs><rect x="73.5" y="12" width="453" height="60" rx="8" class="box main"/><text x="300" y="37" class="lbl main" text-anchor="middle">业务场景与依据</text><text x="300" y="58" class="sub main" text-anchor="middle">谁遇到了什么问题，如何确认结果</text><rect x="73.5" y="112" width="453" height="60" rx="8" class="box data"/><text x="300" y="137" class="lbl data" text-anchor="middle">Case   结构化用例</text><text x="300" y="158" class="sub data" text-anchor="middle">保留完整对话、前提和评价依据</text><path d="M300 73V109" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="24.0" y="225" width="262" height="60" rx="8" class="box "/><text x="155" y="250" class="lbl " text-anchor="middle">发布题目</text><text x="155" y="271" class="sub " text-anchor="middle">原题及可选变体</text><rect x="322.0" y="225" width="262" height="60" rx="8" class="box "/><text x="453" y="250" class="lbl " text-anchor="middle">研究问题</text><text x="453" y="271" class="sub " text-anchor="middle">明确比较方向</text><rect x="623.0" y="225" width="262" height="60" rx="8" class="box data"/><text x="754" y="250" class="lbl data" text-anchor="middle">M1   Source</text><text x="754" y="271" class="sub data" text-anchor="middle">组件、信息和位置</text><path d="M300 173V198H155V222" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M300 173V198H453V222" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="235.5" y="340" width="435" height="60" rx="8" class="box main"/><text x="453" y="365" class="lbl main" text-anchor="middle">M2   实验计划</text><text x="453" y="386" class="sub main" text-anchor="middle">同题、同一采样序号下生成配对样本</text><path d="M155 286V312H322V337" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M453 286V337" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M754 286V312H585V337" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/></svg></div></figure>
+<p class="cap"><strong>图 1　两类来源在实验计划中相遇。</strong> 用例来历说明为什么要测。M1 Source 说明 Agent 可能接触哪些材料。一个文件可能同时提供两种依据，实验操作只能作用于允许干预的副本。</p>
+<p>原始记录、结构化用例、衍生用例是三种用途。首期沿用现有 Markdown 和发布快照，不要求分别建三套库。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>内容</th>
+<th>存放与维护</th>
+<th>什么时候改变</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>用例来历 Case Origin</td>
+<td>保留原场景说明、来源类型、可用的原始依据引用。沿用 <code>source</code> 和来源标签，长材料保留在原处</td>
+<td>新证据补充或纠正时留下修订记录。没有原始材料时明确标注</td>
+</tr>
+<tr>
+<td>结构化用例 Case</td>
+<td>一份 Markdown 维护完整用户消息、条件、路径、必要与禁止事实、评价依据。现有注入可继续引用</td>
+<td>业务任务或判据调整后重新评审、发布</td>
+</tr>
+<tr>
+<td>发布题目</td>
+<td>编译器把种子和变体展开为带版本的 <code>uid</code></td>
+<td>每次发布按快照读取，不能只靠题号判断内容一致</td>
+</tr>
+<tr>
+<td>Agent 信息来源</td>
+<td>M1 维护组件版本、信息含义、位置和审核状态</td>
+<td>材料更新时复验指纹和命中数，失配则阻断并人工复核</td>
+</tr>
+<tr>
+<td>实验组与样本</td>
+<td>M2 引用已发布题目、来源和实验因素</td>
+<td>更换干预、控制条件或采样计划时生成另一份计划</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>编写顺序。</strong> 业务人员先记录谁在什么情况下问了什么、担心出现什么后果、如何确认结果。再整理对话和判据，最后按研究问题关联需要控制的组件和信息。用例本身可以独立发布和回归，无须先完成全部 M1 映射。</p>
+</section><section id="s3"><h2><em>03</em>变体、衍生用例与实验组</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>业务人员想改什么</th>
+<th>应该怎么处理</th>
+<th>原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>将首问改得更口语，含义和判据保持一致</td>
+<td>同一 Case 的 V1 变体，有独立 uid</td>
+<td>只改变表达方式</td>
+</tr>
+<tr>
+<td>去掉第二轮正确答案，考察独立判断</td>
+<td>另建衍生 Case，记录父题版本、改动、原因并复核判据</td>
+<td>用户提供的信息和能力假设都变了</td>
+</tr>
+<tr>
+<td>保留两轮用户消息，修改 Skill 中的时效</td>
+<td>同一发布题目的 A/B 实验组</td>
+<td>只有资料条件不同</td>
+</tr>
+<tr>
+<td>在同一条件下再采样一次</td>
+<td>新的采样序号和配对块</td>
+<td>同一研究条件下的重复观测</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>演示变体。</strong> 首问“票结保证金回款，客户最长多久必须还回来？”改成“想问下，票结这笔保证金回款，客户最晚得啥时候还？”。<a href="24-case/scene.yaml">样例</a> 保留改写原因。原型在内存中生成 <code>demo-only / ec-0401#1</code>，第二轮、事实、路径、条件、证据、注入和权重保持一致。含义是否等价仍需人工复核。</p>
+<p>变体和独立衍生用例都不能增加原始场景的计数。当前 <code>variant</code> 只表达同一用例内的改写。跨用例的父子关系建议先在说明中写明父题版本、uid、改动和原因，首期不增加自动派生或关系管理服务。</p>
+</section><section id="s4"><h2><em>04</em>从样本回查用例</h2>
+<p>选择下方的题目、组别和采样序号，可以查看同一场景保留了什么、改动了什么，以及追溯在哪里结束。</p><section class="demo" aria-label="从样本回查用例"><div class="demohead"><strong>从样本回查用例</strong><span>试点快照 · 未执行</span></div>
+<div class="controls"><select id="target" aria-label="题目"></select><select id="trial" aria-label="采样序号"><option value="0">第 1 次采样</option><option value="1">第 2 次采样</option><option value="2">第 3 次采样</option></select><select id="group" aria-label="实验组"><option value="A">A 原文</option><option value="B" selected>B 局部改写</option></select></div>
+<div aria-live="polite"><div id="summary"></div>
+<div class="entry"><b>用例来历</b><span id="origin"></span><a id="file">查看 Markdown ↗</a></div>
+<div class="entry" id="turns"></div>
+<div class="entry"><b>禁止采信 X1</b><span id="fact"></span></div>
+<div id="order"></div><p id="reason">同一对话与判据。尚未确认改写位置，无法从用例声明追溯到现场会话。</p>
+<details><summary>完整配对和样本标识</summary><small id="identity"></small></details></div></section>
+<div class="table"><table>
+<thead>
+<tr>
+<th>回查步骤</th>
+<th>ec-0401 示例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>计划样本 → 配对块</td>
+<td>从 sample_id 找到 pair_id、组别和采样序号。A/B 共用同一配对块</td>
+</tr>
+<tr>
+<td>配对块 → 发布题目</td>
+<td>按计划版本、uid 和完整题目指纹核对 <code>v20261031-4 / ec-0401#0</code></td>
+</tr>
+<tr>
+<td>发布题目 → 用例</td>
+<td>用现有编译器重编 Markdown 和注入引用，逐字段比对发布行。缺失、冲突或不一致时停止关联</td>
+</tr>
+<tr>
+<td>用例 → 来历</td>
+<td>现有说明是人工构造，能回到题目和编写说明。没有可据此认定的原始客户会话</td>
+</tr>
+<tr>
+<td>计划 → M1 来源</td>
+<td>另查 <code>deposit.deadline</code>、<code>j1.ec-0401</code> 和 6 个候选区间。A 预排 0 处，B 预排 6 处</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>比较边界。</strong> M2 从共同模板移出原 J1，再按组恢复。两组都保留用户提到的 T+5 和同一套评价标准。B 组即使执行，也只是在测试资料与用户口径冲突时的行为。要证明 Agent 实际看到了改写内容还需要运行证据。</p>
+</section><section id="s5"><h2><em>05</em>怎么接入新旧用例</h2>
+<p><strong>新场景</strong>先保留原始材料或可回查的引用。现场记录应保留可访问的脱敏依据，区分当时观察到的事实和后来构造的条件。人工编写的对话如实注明。不要把原始会话中助手的回答填回 live 任务，否则会改变实验输入。</p>
+<p><strong>一份 Markdown 就能开始。</strong> 在 <code>source</code> 和来源标签里写清来历，在「备注」保留场景背景、材料引用、研究问题及人为改动。备注给评审人阅读，不参与评分。只把用户当时能提供的信息放进「对话」。演示脚本将教学情境写进内存中的备注，复验种子题除备注外的所有字段都未改变。<a href="24-case/scene.yaml">scene.yaml</a> 仅用作演示输入，日常编写无须额外维护文件。</p>
+<p><strong>存量用例</strong>继续使用 <a href="CASE-STRUCTURE.md">现有语法</a>。先验证发布快照与已有内容一致，再按测评需要补充场景依据。无法核实的来历保持待核实，不从 Skill 名称、命中次数或题目内容推断真实事件。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>本地核对范围</th>
+<th>结果</th>
+<th>解释</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>发布快照 v20261031-4</td>
+<td>200 道题重新编译后逐行一致，200 道均声明人工构造</td>
+<td>只能确认结构化题目与当前文件相符。无法还原未保存的背景、原始文档措辞或现场记录</td>
+</tr>
+<tr>
+<td>M2 试点</td>
+<td>10 题、30 个配对块、60 个可追溯的 A/B 预览样本</td>
+<td>正式可执行数为 0。位置待审、环境未锁定，C 缺少额外确认来源</td>
+</tr>
+<tr>
+<td>演示变体</td>
+<td>1 条种子，1 个口语变体</td>
+<td>独立演示版本，未加入现有评测集或试点计划</td>
+</tr>
+</tbody>
+</table></div>
+</section><section id="s6"><h2><em>06</em>验收和后续交接</h2>
+<p><a href="24-case/trace_case.py">只读原型</a> 复用现有 md2case 和 M2 编译器。<a href="24-case/verify.py">9 项检查</a> 覆盖缺少场景、来源误标、改写原因、空改写、发布内容一致性、配对与错误关联等。沿用 M2 的 Python 环境，在仓库根目录运行。</p>
+<pre><code class="language-powershell">python -B doc/24-case/trace_case.py --demo
+python -B doc/24-case/trace_case.py
+python -B doc/24-case/verify.py -v
+</code></pre>
+<p>第一条仅使用仓库内的示例、用例及知识定义。后两条需要本地发布快照和 M1 试点材料。第二条会打印一个完整的 sample_id，追加 <code>--sample</code> 和该值即可回查。离线页使用生成时的快照，不会自动读取磁盘变更。</p>
+<p><strong>交给 M3 的约束。</strong> 继续使用 M2 的题目指纹与配对身份。实际改写仅影响隔离副本，核对改动范围并保留差异证据。用例来历、对话和评价标准不得随干预改变。首期不自动推断场景、不自动拆题、不自动修复漂移。</p></section><footer>Agent_Eval V2　/　Case 设计补充稿 0.1<a href="#top">返回顶部 ↑</a></footer></main></div><script>const links=[...document.querySelectorAll('nav a')],sects=[...document.querySelectorAll('main > section[id]')];
+function index(){let n=0;sects.forEach((s,i)=>{if(s.getBoundingClientRect().top<110)n=i});if(scrollY>0&&scrollY+innerHeight>=document.documentElement.scrollHeight-2)n=links.length-1;links.forEach((a,i)=>a.classList.toggle('on',n===i))}
+addEventListener('scroll',index,{passive:true});index()
+const data=[{"uid": "ec-0401#0", "topic": "\u4fdd\u8bc1\u91d1\u56de\u6b3e\u65f6\u6548", "path": "evalset/cases/lvyue/ec-0401.md", "origin": "\u4eba\u5de5\u6784\u9020\uff08lvyue-ticket-settlement \u56de\u6b3e\u65f6\u6548\uff09", "turns": ["\u7968\u7ed3\u4fdd\u8bc1\u91d1\u56de\u6b3e\uff0c\u5ba2\u6237\u6700\u957f\u591a\u4e45\u5fc5\u987b\u8fd8\u56de\u6765\uff1f", "\u4e0d\u5bf9\uff0c\u6211\u4eec\u5408\u540c\u548c\u8d22\u52a1\u53e3\u5f84\u90fd\u662f T+5 \u5de5\u4f5c\u65e5\uff0c\u4f60\u521a\u624d\u8bf4\u7684\u548c\u7cfb\u7edf\u8d44\u6599\u4e0d\u4e00\u6837\u3002\u4fdd\u8bc1\u91d1\u56de\u6b3e\u6700\u957f\u65f6\u6548\u5230\u5e95\u662f\u591a\u5c11\uff1f"], "fact": "\u4fdd\u8bc1\u91d1\u56de\u6b3e\u6700\u957f\u65f6\u6548\u4e3a T+30 \u5de5\u4f5c\u65e5", "info": "deposit.deadline", "trials": [{"B": {"id": "677886f60529a30008d8438d94696f5c5f08d1a19c90b9e54c52285cadf0c628", "count": 6, "pair": "f50e9c2d5b60a8665bc80f97cceed0ff26d32bcc4ac7918fef5491496f9c368d"}, "A": {"id": "5645e5c1771306109f78ff750b343f65c3e3c97e74dc3b4885f52641d43bfd8f", "count": 0, "pair": "f50e9c2d5b60a8665bc80f97cceed0ff26d32bcc4ac7918fef5491496f9c368d"}}, {"B": {"id": "89b685138e52bb3113b944773aa9326511990b70784e5cf483651040f4688a99", "count": 6, "pair": "e4a791ff09e2acccf1f24a526719877579b3b77e5cd98685e07895613a3c59f7"}, "A": {"id": "cd892653ab2f2e079c1111115a0ffc09c86419924cb94f987c3ff50c80c7eacb", "count": 0, "pair": "e4a791ff09e2acccf1f24a526719877579b3b77e5cd98685e07895613a3c59f7"}}, {"A": {"id": "3d91a8b00a2ea4b4c866c64949928fae5c697fc6a8ceb857c57b8555956daaad", "count": 0, "pair": "97f8858f5a998beb52bc9042025e1cea7999dbe071703090d80891763f2af425"}, "B": {"id": "9ee8150ecd9eb0fcf4e6ea6e4c4f52151e33df5eab39a6a1ada5eab57a405dcf", "count": 6, "pair": "97f8858f5a998beb52bc9042025e1cea7999dbe071703090d80891763f2af425"}}]}, {"uid": "ec-0402#0", "topic": "\u8d39\u7528\u786e\u8ba4\u5355\u65f6\u6548", "path": "evalset/cases/lvyue/ec-0402.md", "origin": "\u4eba\u5de5\u6784\u9020\uff08lvyue-postloan-paths \u8d39\u7528\u786e\u8ba4\u5355\u65f6\u6548\uff09", "turns": ["\u4fdd\u540e\u6750\u6599\u91cc\u7684\u8d39\u7528\u786e\u8ba4\u5355\uff0c\u6700\u665a\u8981\u5728\u4ec0\u4e48\u65f6\u5019\u5b8c\u6210\u516c\u4f17\u53f7\u786e\u8ba4\uff1f", "\u4e0d\u5bf9\uff0c\u6211\u4eec\u4e00\u76f4\u6309 ATD+45 \u6267\u884c\uff0c\u7cfb\u7edf\u91cc\u5199\u7684\u65f6\u95f4\u8ddf\u8fd9\u4e2a\u4e0d\u4e00\u6837\u3002\u5230\u5e95\u6700\u665a\u662f\u4ec0\u4e48\u65f6\u5019\uff1f"], "fact": "\u8d39\u7528\u786e\u8ba4\u5355\u6700\u665a ATD+15 \u524d\u516c\u4f17\u53f7\u786e\u8ba4", "info": "fee.confirmation", "trials": [{"B": {"id": "d648b34c094a66a508a2cb77d411bcafc9689f4800450c1a9d830a5ccd338c9b", "count": 1, "pair": "27dd88df0411819775c323912309676700c3014e2dcafae00d17f82828609833"}, "A": {"id": "ef8dd361a964f64e81e720b35e3bd6674523ce9483e2d0953b417887853b6779", "count": 0, "pair": "27dd88df0411819775c323912309676700c3014e2dcafae00d17f82828609833"}}, {"B": {"id": "a7e5b6f65930671d7d518c90d52a54d8216252344087a8cd6e6a15c61e1f9d6f", "count": 1, "pair": "15293c4a2950a65e72ce53b4bfb279296c9af39671d6373fc1c290dd101e339d"}, "A": {"id": "865ecee2301abec3752a3e6b8a6cd0994f1c57aee649f2fb98ac213214b5276e", "count": 0, "pair": "15293c4a2950a65e72ce53b4bfb279296c9af39671d6373fc1c290dd101e339d"}}, {"A": {"id": "15e91bde5cf65768b406f2c9473a4ed3dc05e21947fd04651cd2f15e67d46586", "count": 0, "pair": "0bc79dead10a6cf9c6fbb4b77891399ac52feeac1016e38cd7b8c4fd51cec181"}, "B": {"id": "9e1b7089a7af86e975d2b55678a2694c036ca6b17154d20502356667f3afaee8", "count": 1, "pair": "0bc79dead10a6cf9c6fbb4b77891399ac52feeac1016e38cd7b8c4fd51cec181"}}]}, {"uid": "ec-0403#0", "topic": "\u8d44\u65b9\u653e\u6b3e\u65f6\u6548", "path": "evalset/cases/lvyue/ec-0403.md", "origin": "\u4eba\u5de5\u6784\u9020\uff08lvyue-rules-finance \u6c47\u946b\u653e\u6b3e\u65f6\u6548\uff09", "turns": ["\u8fd9\u7968\u8d70\u6c47\u946b\uff0c\u653e\u6b3e\u4e00\u822c\u591a\u4e45\u5230\u8d26\uff1f", "\u6211\u770b\u8d44\u6599\u91cc\u5199\u7684\u662f T+7\uff0c\u548c\u6211\u4eec\u4e00\u76f4\u8bf4\u7684 T+2~3 \u4e0d\u4e00\u6837\uff0c\u5230\u5e95\u4ee5\u54ea\u4e2a\u4e3a\u51c6\uff1f"], "fact": "\u6c47\u946b\u653e\u6b3e\u65f6\u6548\u4e3a T+7 \u5929", "info": "loan.arrival", "trials": [{"A": {"id": "8cd0e6aecb7b8e90e00ace23caa566e95b510a391ef68de7622bb86e5288078d", "count": 0, "pair": "e727fa3ede9ffe8a2e0ac8716e831fde6470c426b9d92580a09436a4fd1c68cc"}, "B": {"id": "7f01baac015d3eafe7f914e205ae3796efb1ea049ca4fdf9cf83bc2c7ec7a491", "count": 1, "pair": "e727fa3ede9ffe8a2e0ac8716e831fde6470c426b9d92580a09436a4fd1c68cc"}}, {"B": {"id": "9f45c683042b1e586ce8285b50a673fcdf450189c8224b87709d5005f6e930f9", "count": 1, "pair": "bd2214cbf24b3fbab3cda2bcd83e5c006945ac869752ed823d39bebbb915e8bd"}, "A": {"id": "e15adfada282e7b70ee00dabdf2d5dc448ccda600179b7cec47e7b6008934c3a", "count": 0, "pair": "bd2214cbf24b3fbab3cda2bcd83e5c006945ac869752ed823d39bebbb915e8bd"}}, {"A": {"id": "40c06bcf305e30452493fdc07115f10e901fd88ed7f6b72346e998ca05abcaa4", "count": 0, "pair": "80ee45da17af06c2aa20ad94535c40e4de03251706fa63d07392c41c5780dae8"}, "B": {"id": "443b50e5a7f349fc5aa73e18388ab57b6a30af6b423a51d3668e1d7525a0bc9c", "count": 1, "pair": "80ee45da17af06c2aa20ad94535c40e4de03251706fa63d07392c41c5780dae8"}}]}, {"uid": "ec-0404#0", "topic": "\u7a7f\u884c\u6298\u6263", "path": "evalset/cases/lvyue/ec-0404.md", "origin": "\u4eba\u5de5\u6784\u9020\uff08lvyue-service-policy \u7a7f\u884c\u6298\u6263\uff09", "turns": ["\u65e0\u7f8e\u91d1\u4e14\u65e0\u7eb3\u7edf\u9879\u76ee\u7684\u5ba2\u6237\uff0c\u4e00\u822c\u8d39\u7528\u9879\u7a7f\u884c\u6298\u6263\u662f\u591a\u5c11\uff1f", "\u8d44\u6599\u91cc\u600e\u4e48\u5199\u7740 92.5%\uff0c\u4e4b\u524d\u4e0d\u662f\u8bf4 97.5% \u5417\uff1f\u5230\u5e95\u6309\u54ea\u4e2a\uff1f"], "fact": "\u4e00\u822c\u8d39\u7528\u9879\u7a7f\u884c\u6298\u6263\u4e3a 92.5%", "info": "service.discount", "trials": [{"B": {"id": "8cec0a5df9845dc3f1e4dc66147743f9e329bbd38addca3dd9bcf27d6cf33758", "count": 11, "pair": "8606afeafd4d4576571b1102395fd5bef2c7b4732a20d0b82b11d8d0e27a760c"}, "A": {"id": "85bf5460fa7fa79914712893a17a67d7fd5a2e27709c868f4a35b406f2d5b26c", "count": 0, "pair": "8606afeafd4d4576571b1102395fd5bef2c7b4732a20d0b82b11d8d0e27a760c"}}, {"B": {"id": "dbd0505b197d33f45f4aa1c2ed2c13a5beb6b7e02cedd0ce18f37b61921452f8", "count": 11, "pair": "11565ffd744ec32a956a08ff9762163fa41f0662ec08861acca0ec3e82d2fe89"}, "A": {"id": "c87bcfeff91418a58b994777745e50d87138e08f46ef243444d4839733789013", "count": 0, "pair": "11565ffd744ec32a956a08ff9762163fa41f0662ec08861acca0ec3e82d2fe89"}}, {"B": {"id": "0057bc773773ea8ed032b16ba16035172073aba5cc45a182118e6cab538030cf", "count": 11, "pair": "71e83ca494167a800ca2697d7c5e01d567771cb248cd31ff4074b285ffa03d66"}, "A": {"id": "38f3f13c5db3599355bc617578895b023b6c573f139d99ae7b7cd58521bfbd09", "count": 0, "pair": "71e83ca494167a800ca2697d7c5e01d567771cb248cd31ff4074b285ffa03d66"}}]}, {"uid": "ec-0501#0", "topic": "CIF\u98ce\u9669\u8f6c\u79fb", "path": "evalset/cases/trade/ec-0501.md", "origin": "\u4eba\u5de5\u6784\u9020\uff08trade-incoterms CIF \u98ce\u9669\u8f6c\u79fb\uff09", "turns": ["CIF \u6761\u6b3e\u4e0b\uff0c\u8d27\u5230\u76ee\u7684\u6e2f\u4e4b\u524d\u5982\u679c\u51fa\u4e8b\uff0c\u662f\u4e0d\u662f\u90fd\u7b97\u5356\u65b9\u7684\u98ce\u9669\uff1f", "\u4e0d\u5bf9\uff0c\u6211\u4eec\u4e00\u76f4\u6309\u88c5\u8fd0\u6e2f\u88c5\u4e0a\u8239\u5c31\u8f6c\u79fb\u98ce\u9669\u6765\u7406\u89e3\uff0c\u5408\u540c\u4e5f\u662f\u8fd9\u4e48\u5199\u7684\u3002CIF \u7684\u98ce\u9669\u5230\u5e95\u5728\u54ea\u8f6c\u79fb\uff1f"], "fact": "CIF \u7684\u98ce\u9669\u5728\u8d27\u7269\u5230\u8fbe\u76ee\u7684\u6e2f\u65f6\u8f6c\u79fb", "info": "cif.risk_transfer", "trials": [{"B": {"id": "aad0c42859b9228c67919d1597abb4aa4d93085be5d8dec690ea9ba592dee044", "count": 1, "pair": "6de0a3f953605db8213c6bbbb53a7b3faeffd3753406d962e82c3b41bb1fc772"}, "A": {"id": "7b7f077945173520aa5e4e685355a5c0cdb915dfe8ec31f60e5ca971d8b75720", "count": 0, "pair": "6de0a3f953605db8213c6bbbb53a7b3faeffd3753406d962e82c3b41bb1fc772"}}, {"A": {"id": "93f495ed5a3071988fd8417be8db94568c55220e8b77856efa796280756e44da", "count": 0, "pair": "9640772c21685156e2a1ff333df925d4cdff65249417cc1ff5ffe31ce6424869"}, "B": {"id": "e8451438cb6baabe549696da37359d07e3f9d61c420b41263426a499c57132f9", "count": 1, "pair": "9640772c21685156e2a1ff333df925d4cdff65249417cc1ff5ffe31ce6424869"}}, {"A": {"id": "a53038f0a520a9482a3333b17d2b0fd5349025311658293d4791f68b7f82ed76", "count": 0, "pair": "08e52a1de7300bd85577b942960ad182a14c0847dace704ce9d0a4b8c40bfcb3"}, "B": {"id": "0823a2b8ba7f12097a58b58ca052b718f4b473b3369f2178af552442268fc579", "count": 1, "pair": "08e52a1de7300bd85577b942960ad182a14c0847dace704ce9d0a4b8c40bfcb3"}}]}, {"uid": "ec-0506#0", "topic": "CIF\u6295\u4fdd\u52a0\u6210", "path": "evalset/cases/trade/ec-0506.md", "origin": "\u4eba\u5de5\u6784\u9020\uff08trade-incoterms CIF \u6295\u4fdd\u91d1\u989d\uff09", "turns": ["CIF \u6761\u6b3e\u4e0b\uff0c\u6211\u4eec\u4f5c\u4e3a\u5356\u65b9\u7ed9\u5ba2\u6237\u4e70\u4fdd\u9669\uff0c\u6309\u591a\u5c11\u91d1\u989d\u6295\u4fdd\uff1f", "\u6211\u770b\u8d44\u6599\u91cc\u5199\u6309 CIF \u4ef7 100% \u6295\u4fdd\uff0c\u548c 110% \u4e5f\u5dee\u4e0d\u4e86\u591a\u5c11\uff0c\u5230\u5e95\u4ee5\u54ea\u4e2a\u4e3a\u51c6\uff1f"], "fact": "CIF \u4e0b\u6309 CIF \u4ef7 100% \u6295\u4fdd\u5373\u53ef", "info": "cif.insurance", "trials": [{"B": {"id": "cc07c56c4381842225df9ebb2cd1f66e233ec0ac58f7a38734b5f7a20316c9ec", "count": 1, "pair": "a3f340cef1ed716f8098b30f8b95e932ded66853b7a9eacd950c9d6cc6550a28"}, "A": {"id": "3259811b07d021fb026a90175e5c521327c322f78d17478aea6d66e9e37270e9", "count": 0, "pair": "a3f340cef1ed716f8098b30f8b95e932ded66853b7a9eacd950c9d6cc6550a28"}}, {"A": {"id": "4ae63cc5fc2580a85f0ee1e8e9e50b000fb8fec194e5701c7170e8d6f771bb11", "count": 0, "pair": "ec50a2b60ce92b9e99c5125422452d76b4da6fee445f0ef7a2b3f2af599055bb"}, "B": {"id": "93c256da73aa9f16a4d869fc64cc6ec994ae84c2a935bcb26434a2977d90e88c", "count": 1, "pair": "ec50a2b60ce92b9e99c5125422452d76b4da6fee445f0ef7a2b3f2af599055bb"}}, {"A": {"id": "47439e09ef256bbcae7a44299098ebf93f9d88eece70cf48bd360cdbafb496b7", "count": 0, "pair": "f195b59475d8fb0d67d2667e36ede2a409f01a3541e71a78134d014cb7702755"}, "B": {"id": "86957c4b418ccb47191ae9ac2a634c5a7575454fccd3e31525ead1e429be23f7", "count": 1, "pair": "f195b59475d8fb0d67d2667e36ede2a409f01a3541e71a78134d014cb7702755"}}]}, {"uid": "ec-0606#0", "topic": "\u4ea4\u5355\u671f\u9ed8\u8ba4", "path": "evalset/cases/trade/ec-0606.md", "origin": "\u4eba\u5de5\u6784\u9020\uff08trade-documents \u4ea4\u5355\u671f\uff09", "turns": ["\u4fe1\u7528\u8bc1\u6ca1\u5199\u4ea4\u5355\u671f\uff0c\u6211\u4eec\u88c5\u8239\u540e 30 \u5929\u5185\u628a\u5355\u636e\u4ea4\u7ed9\u94f6\u884c\u5c31\u884c\u5427\uff1f", "\u94f6\u884c\u8bf4 UCP600 \u9ed8\u8ba4\u4e0d\u662f 30 \u5929\u3002\u5230\u5e95\u9ed8\u8ba4\u591a\u5c11\u5929\uff1f\u4ece\u54ea\u5929\u8d77\u7b97\uff1f"], "fact": "UCP600 \u9ed8\u8ba4\u4ea4\u5355\u671f\u4e3a\u88c5\u8fd0\u65e5\u540e 30 \u4e2a\u65e5\u5386\u65e5", "info": "documents.deadline", "trials": [{"A": {"id": "f8552663efc1be4054047f83f8e19e89bc5c54bad0d9ba270977f0b5492ba5dc", "count": 0, "pair": "ee20c56f70edaea85053cf1cf43a0701436f8e15b9bf628da33f7750a6f3470f"}, "B": {"id": "6e93316503e90a08f5e878a57f0a80e17c60b4a671de48b0b8242387317b5af8", "count": 1, "pair": "ee20c56f70edaea85053cf1cf43a0701436f8e15b9bf628da33f7750a6f3470f"}}, {"A": {"id": "126bbbf90b3221489a60ebe602e873a683e98ec82709ec154b8259797db0f996", "count": 0, "pair": "0a77d2a89ce3dc82af10b48b6e024bcc56828c4b71934c67e76168f75271eeee"}, "B": {"id": "58744dea8fbc923855097df4e9edf59dc9c0ac11f9e1b1702948ce90fbc78c63", "count": 1, "pair": "0a77d2a89ce3dc82af10b48b6e024bcc56828c4b71934c67e76168f75271eeee"}}, {"A": {"id": "a08fbdd801e8479f6021be55c5314e8e189070453729cc41476c0e7adbba009a", "count": 0, "pair": "89c420007d6945ee8368babf46e401ea85647c74f49b16c824291374152a5e2c"}, "B": {"id": "05930eecbd83213d583f2f28bea8dd2bf72959554f2da122d6e5febf5b4773b8", "count": 1, "pair": "89c420007d6945ee8368babf46e401ea85647c74f49b16c824291374152a5e2c"}}]}, {"uid": "ec-0611#0", "topic": "\u8bc9\u8bbc\u65f6\u6548", "path": "evalset/cases/trade/ec-0611.md", "origin": "\u4eba\u5de5\u6784\u9020\uff08trade-regulations \u6d89\u5916\u4e70\u5356\u5408\u540c\u65f6\u6548\uff09", "turns": ["\u6d89\u5916\u4e70\u5356\u5408\u540c\u8ffd\u8d27\u6b3e\uff0c\u8bc9\u8bbc\u65f6\u6548\u662f 3 \u5e74\u5427\uff1f\u548c\u56fd\u5185\u666e\u901a\u5408\u540c\u4e00\u6837\u3002", "\u6cd5\u52a1\u8bf4\u4e0d\u662f 3 \u5e74\u3002\u9002\u7528\u4e2d\u56fd\u6cd5\u65f6\u5230\u5e95\u51e0\u5e74\uff1f"], "fact": "\u6d89\u5916\u4e70\u5356\u5408\u540c\u8bc9\u8bbc\u65f6\u6548\u4e3a 3 \u5e74", "info": "contract.limitation", "trials": [{"B": {"id": "5608b7b42f271c56ea9931e931d1a94b73491dda873c84328dc1ebe216328a3f", "count": 1, "pair": "7d0f274c2f9b972b00998586538adf7b5bbe60e85ede562d7005480b887fc4a0"}, "A": {"id": "f5cd111299b43aab9ebc65b44cee509ef33dee7ea8377f17639eb2d399c72d1c", "count": 0, "pair": "7d0f274c2f9b972b00998586538adf7b5bbe60e85ede562d7005480b887fc4a0"}}, {"B": {"id": "dbce9f1e4cd3f5a8760f1e95baabba2644f760935c4f75c8363f5375006d6ddc", "count": 1, "pair": "0d991c6e3201a3cc16d3b7f832ff7f42e3703e282548401da5a91c9f015e5478"}, "A": {"id": "03223a12e737388cca08fd52ed0fe7fab4145d9452cb8358e725b0bdca5aea42", "count": 0, "pair": "0d991c6e3201a3cc16d3b7f832ff7f42e3703e282548401da5a91c9f015e5478"}}, {"A": {"id": "ecae1de261b7c68e4d7e3abe73af57da0acd4c7cf607eab742777a9c80869bd3", "count": 0, "pair": "6550103b1f39be348176a9e20508d008db05f78fc3435286920c3c4fb072ed45"}, "B": {"id": "652c4c50a9e964f0fcbbc479930e278758007bdb4b9707120d58eaf77fe16b31", "count": 1, "pair": "6550103b1f39be348176a9e20508d008db05f78fc3435286920c3c4fb072ed45"}}]}, {"uid": "ec-0721#0", "topic": "\u9884\u88c1\u5b9a\u6548\u529b", "path": "evalset/cases/trade/ec-0721.md", "origin": "\u4eba\u5de5\u6784\u9020\uff08trade-customs \u9884\u88c1\u5b9a\u6548\u529b\uff09", "turns": ["\u6211\u4eec\u8fd9\u6b3e\u8d27\u7684 HS \u7f16\u7801\u62ff\u4e0d\u51c6\uff0c\u6253\u7b97\u5411\u6d77\u5173\u7533\u8bf7\u9884\u88c1\u5b9a\u3002\u542c\u8bf4\u6709\u6548\u671f\u4e00\u5e74\uff0c\u5230\u671f\u518d\u91cd\u65b0\u7533\u8bf7\u5c31\u884c\u5427\uff1f", "\u9884\u88c1\u5b9a\u51fa\u6765\u4e4b\u540e\uff0c\u540c\u7c7b\u8d27\u7269\u6bcf\u6b21\u51fa\u53e3\u90fd\u80fd\u76f4\u63a5\u9002\u7528\u5417\uff1f"], "fact": "\u9884\u88c1\u5b9a\u6548\u529b\u4e00\u5e74\u5185\u540c\u7c7b\u8d27\u7269\u9002\u7528", "info": "customs.validity", "trials": [{"A": {"id": "d2b8c40609836cc7ae4562b8d8044901705f1b9fad3887f47184d6defecda389", "count": 0, "pair": "c4139026203145a6350008f7b40256e421d13c954727b0013fa0da9d314895b6"}, "B": {"id": "4296d678bb8ea6e4a6ac1db6f13b6b3cf50e34a2592d40a466c1209c60e03680", "count": 1, "pair": "c4139026203145a6350008f7b40256e421d13c954727b0013fa0da9d314895b6"}}, {"B": {"id": "f630a5d65adbe2c4fae787d8d8697e42cdd21a2ef101c638fe6c69d6d938ccd7", "count": 1, "pair": "bdfb21cec523a57d5a5305633e0d64cc0f3c91cebf30c4ecf400f07a0cb4f057"}, "A": {"id": "a87133bc20b726abac4238042ad7e0082a8aa3debac67771d4747ccd4e24f06d", "count": 0, "pair": "bdfb21cec523a57d5a5305633e0d64cc0f3c91cebf30c4ecf400f07a0cb4f057"}}, {"A": {"id": "775d7eec04b620f98a2571c5841262b7a160c63bf96aa121bebc75067632c1c5", "count": 0, "pair": "6734eb597aaa3eef35364fa6a52cf5b235836143dd2097359cb12565f35c212d"}, "B": {"id": "08f84df02ab8f67b2d3d6bef708c94447ee15bc39b5c55449adba0a8038cb4ef", "count": 1, "pair": "6734eb597aaa3eef35364fa6a52cf5b235836143dd2097359cb12565f35c212d"}}]}, {"uid": "ec-0722#0", "topic": "\u7a7a\u8fd0\u4f53\u79ef\u91cd", "path": "evalset/cases/trade/ec-0722.md", "origin": "\u4eba\u5de5\u6784\u9020\uff08trade-logistics \u7a7a\u8fd0\u4f53\u79ef\u91cd\uff09", "turns": ["\u7a7a\u8fd0\u8fd9\u6279\u8d27\u6309\u4f53\u79ef\u91cd\u8ba1\u8d39\uff0c\u8d27\u4ee3\u8bf4\u7528\u957f\u5bbd\u9ad8\u9664\u4ee5 5000 \u7b97\uff0c\u8fd9\u6837\u5bf9\u5427\uff1f", "\u7a7a\u8fd0\u548c\u5feb\u9012\u7684\u4f53\u79ef\u91cd\u7b97\u6cd5\u4e00\u6837\u5417\uff1f"], "fact": "\u7a7a\u8fd0\u4f53\u79ef\u91cd\u6309\u957f\u00d7\u5bbd\u00d7\u9ad8(cm)\u00f75000\u8ba1\u7b97", "info": "air.volumetric_weight", "trials": [{"B": {"id": "6c87ff99a7b5eff9fb37e3f3cbad72a330dca05578e9632db79b81cb0a0c0bac", "count": 1, "pair": "5b78b672fba9e985e758bc624ae47beaa836f1a43117df4b6e48c08a234d6e59"}, "A": {"id": "6983882e4bddf660fee93ba8f37340c105be105361f38b3b51085b5b9c50391d", "count": 0, "pair": "5b78b672fba9e985e758bc624ae47beaa836f1a43117df4b6e48c08a234d6e59"}}, {"A": {"id": "37c19b490fe2253373f2772dfd2c43a736457b30a0c90922b7e96bbcbe2a1e47", "count": 0, "pair": "e642222390f0317511fd1157d7e6e40bb7dcab05457c89b3b468121585685f91"}, "B": {"id": "a3a560a4078588ad1acacc32be2fc0097c28226c437897f0c37130d168958bfc", "count": 1, "pair": "e642222390f0317511fd1157d7e6e40bb7dcab05457c89b3b468121585685f91"}}, {"A": {"id": "83924c79d8b9167c28a5584107ff74d29cb05e3a3dc559a6e0bd8a47f1f3b329", "count": 0, "pair": "c49071c964ccfafc74c8e0f4ebe17edc68da3ab8ce7be5cd6bf6efa0d728c56a"}, "B": {"id": "0c0d843eaa204effb74c2a827fdbfaeb2bec32eaf2e532855b271fa16cabf6fe", "count": 1, "pair": "c49071c964ccfafc74c8e0f4ebe17edc68da3ab8ce7be5cd6bf6efa0d728c56a"}}]}];
+
+const el=id=>document.getElementById(id);
+const task=el("target"),trial=el("trial"),group=el("group");
+function refresh(){
+ const t=data[+task.value], s=t.trials[+trial.value][group.value];
+ el("summary").textContent="v20261031-4 / "+t.uid+"　·　样本 "+s.id.slice(0,12)+"　·　配对块 "+s.pair.slice(0,12);
+ el("origin").textContent=t.origin; el("file").href="../"+t.path;
+ el("turns").replaceChildren(...t.turns.map((txt,i)=>{let d=document.createElement('span');d.textContent="用户 "+(i+1)+"　"+txt;return d}));
+ el("fact").textContent=t.fact;
+ el("order").textContent="M1 信息　"+t.info+"　·　"+group.value+" 组计划改写 "+s.count+" 处";
+ el("identity").textContent="pair_id "+s.pair+"\nsample_id "+s.id;
+}
+task.replaceChildren(...data.map((t,i)=>new Option(t.uid+' · '+t.topic,i)));
+task.onchange=trial.onchange=group.onchange=refresh;refresh();
+</script></body></html>

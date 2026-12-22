@@ -1,0 +1,515 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent_Eval V2 总体架构与领域模型</title><style>
+pre{padding:13px 18px;background:#142e44;overflow-x:auto;border-radius:8px}pre code{color:#fff;background:none}#s8 th:first-child{width:15%}#s8 th:last-child{width:12%}#s7 th:first-child{width:18%}
+*{box-sizing:border-box}html{scroll-padding:24px;background:#fff;color:#223646;--teal:#05786d;--navy:#112f43;--line:#d9e4eb}
+body{margin:0;font:16px/1.84 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+a{color:var(--teal);text-decoration:underline;text-decoration-color:#98c9bd;text-underline-offset:4px}a:hover{color:#164d75}
+.layout{display:grid;max-width:1380px;margin:auto;grid-template-columns:260px minmax(0,1fr)}
+aside{border-right:1px solid var(--line);background:#f7fafb;padding:0 20px}
+.stick{top:0;position:sticky;padding:42px 0;max-height:100vh;overflow:auto}
+.brand{font-size:23px;font-weight:bold;color:var(--navy);letter-spacing:-.6px}
+.tag{font:600 11px/1.6 Consolas,monospace;letter-spacing:1.7px;color:var(--teal)}
+aside .brand,aside .tag,.notes{margin:0 12px}
+nav{display:grid;gap:6px;margin:38px 0}
+nav a{color:#3d5568;display:flex;padding:9px 12px;text-decoration:none;font-size:14px;gap:10px;line-height:1.6;border-radius:6px}
+nav a:hover,nav a.on{background:#ddf1ec;color:#00695e;font-weight:600}
+em{color:#0b8074;font:600 .9em/1.8 Consolas,monospace;font-style:normal}
+.notes{border-top:1px solid var(--line);color:#547081;padding-top:18px;font-size:13px}
+.notes a{display:block;margin:6px 0}
+main{min-width:0;padding:47px clamp(24px,5vw,72px) 64px}
+h1,h2,h3,strong{color:var(--navy)}h1{font-size:clamp(28px,3.05vw,41px);margin:0;letter-spacing:-1px;line-height:1.35}
+header{margin-bottom:40px}header p:first-of-type{font-size:13px;color:#4e697b;margin:12px 0 23px}
+header p:nth-of-type(2){font-size:18px;line-height:1.8;border-left:4px solid #098176;padding:3px 0 3px 19px}
+header p:last-child{color:#597082;font-size:14px}
+section{border-top:1px solid var(--line);margin:40px 0 50px}h2{display:flex;align-items:baseline;gap:15px;font-size:27px;line-height:1.45;margin:26px 0 16px}
+h2 em{font-size:.74em}h3{font-size:20px;font-weight:650;margin:31px 0 13px}
+p{margin:14px 0}li{margin:9px 0}ol,ul{padding-left:25px}li::marker{color:var(--teal);font-weight:bold}
+code{background:#edf3f5;color:#24546b;font: .9em/1.7 Consolas,monospace;padding:.12em .28em;border-radius:4px;word-break:break-word}
+.table{margin:22px 0;border:1px solid var(--line);border-radius:8px;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14.5px;line-height:1.7;table-layout:fixed}
+td,th{padding:11px 15px;vertical-align:top}th{background:#e7f1f4;color:#1b4355;font-weight:600}
+td{border-top:1px solid #e0e8ed}td:first-child{color:#12394f;font-weight:600}th:first-child{width:24%}tr:nth-child(even){background:#f8fafb}
+figure{margin:22px 0 10px;background:#f1f6f8;border-radius:10px;padding:12px 10px}.wide{overflow:auto}
+svg{display:block;width:100%;min-width:690px;height:auto}svg .box{fill:white;stroke:#b7cbd6;stroke-width:1.2}svg .box.main{fill:#14394e;stroke:#14394e}svg .box.data{fill:#dcf1eb;stroke:#82beb4}
+svg .lbl{font-size:17px;font-weight:650;fill:#1c374a}svg .sub{font-size:14px;fill:#3c6274}svg .lbl.main{fill:white}svg .sub.main{fill:#cde6f4}svg .hint,svg .step{font-size:14.7px;fill:#316377}svg text.data{fill:#075f55}
+.cap{font-size:14px;color:#496578;margin:10px 0 22px}
+footer{padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:#688394;font-size:13px}
+@media(max-width:1010px){.layout{display:block}aside{border-bottom:1px solid var(--line)}.stick{padding:18px 0;max-height:none}.brand,.notes{display:none}nav{margin:10px 0 0;grid-template-columns:repeat(4,1fr)}nav a{padding:5px 7px;gap:5px;font-size:13px}main{padding-top:29px}}
+@media(max-width:700px){nav{grid-template-columns:1fr 1fr;gap:2px}main{padding:26px 17px}aside{padding:0 10px}body{font-size:15px}h2{font-size:22px;gap:9px}h3{font-size:18px}header p:nth-of-type(2){font-size:16px}thead th:first-child{width:28%}td,th{padding:10px 8px}figure:before{content:'左右滑动查看全图';font-size:12px;color:#496578}table{min-width:540px}.table:before{content:'左右滑动查看表格';display:block;font-size:12px;padding:3px 9px;color:#496578}}
+@media print{@page{size:A4;margin:15mm 14mm}body{font-size:10pt;line-height:1.55;print-color-adjust:exact}aside,footer{display:none}.layout{display:block}main{padding:0}header{margin:0}header p:nth-of-type(2){font-size:12pt}h1{font-size:24pt}h2{font-size:17pt}h3{font-size:13pt}h1,h2,h3,figure{break-after:avoid}section{margin:20px 0}figure,tr,li{break-inside:avoid}svg{min-width:0}table,.cap{font-size:9pt}td,th{padding:6px 8px}.table,.wide{overflow:visible}.table:before,figure:before{display:none}table{min-width:0}a{color:inherit;text-decoration:none}}
+</style></head>
+<body><div id="top" class="layout"><aside><div class="stick"><div class="brand">Agent_Eval</div><div class="tag">V2 DESIGN  /  21</div><nav aria-label="章节"><a href="#s1"><em>01</em>架构决策</a><a href="#s2"><em>02</em>总体架构与交付边界</a><a href="#s3"><em>03</em>Source 双视角模型</a><a href="#s4"><em>04</em>定义扩展与能力发现</a><a href="#s5"><em>05</em>Experiment 与配对身份</a><a href="#s6"><em>06</em>执行、证据和统计</a><a href="#s7"><em>07</em>试点与离线验证</a><a href="#s8"><em>08</em>分期实施与验收</a></nav>
+<div class="notes">设计评审稿　0.1<a href="20-Agent_Eval现状架构设计.html">现状架构 ↗</a><a href="21-Agent_Eval-V2总体架构与领域模型.md">Markdown 文档 ↗</a><a href="README.md">项目文档目录 ↗</a>图表可离线查看。源码链接按仓库相对路径打开。</div></div></aside>
+<main><header><h1>Agent_Eval V2 总体架构与领域模型</h1>
+<p>设计评审稿 0.1　｜　实现基线 <code>main@b529e2b</code>　｜　首期范围 Skill × Fact</p>
+<p><strong>V2 要让同一项业务任务可以在不同知识条件下反复执行，并能说明每组改了什么、Agent 实际接触到什么、答案有何差异。</strong> 第一项实验固定用户对话，只改变 Skill 内指定事实的内容，比较第二轮采信错误口径的比例。</p>
+<p>已确定独立建设。以下接口、模型和存储约束为设计建议。当前实现见 <a href="20-Agent_Eval现状架构设计.md">20 · 现状架构</a>。本稿附 <a href="21-pilot/experiment.yaml">10 题实验样例</a> 和 <a href="21-pilot/preflight.py">只读预检</a>，第 7 节给出实际检查结果。尚未调用被测 Agent 或 Judge。</p>
+</header><section id="s1"><h2><em>01</em>架构决策</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>决策</th>
+<th>首期做法</th>
+<th>设计理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>独立交付</td>
+<td>现有仓库、CLI、文件和 SQLite 即可运行。无 Gimbal、Plate 或共享服务依赖</td>
+<td>先验证实验方法。等 Gimbal Core 抽离后，依据两边真实契约再决定复用范围</td>
+</tr>
+<tr>
+<td>场景驱动用例</td>
+<td>保留场景与来历，再提取任务、判据与可干预变量。详见 <a href="24-Agent_Eval-场景驱动的用例设计.html">24 · Case 设计</a></td>
+<td>区分业务问题的由来与 Agent 读取的信息来源，变体和实验组均可回到原题</td>
+</tr>
+<tr>
+<td>任务与实验分开</td>
+<td>用例持有对话和评价标准。实验引用发布快照，明确接管哪些注入</td>
+<td>同一题可用于回归、局部改写和多来源冲突实验，避免复制业务标准</td>
+</tr>
+<tr>
+<td>两种视角，共用定位</td>
+<td>Component 管载体，Information 管含义，Occurrence 把载体中的具体位置关联到含义</td>
+<td>支持从一个组件查其信息，也能从一条事实反查多处载体</td>
+</tr>
+<tr>
+<td>定义可扩展</td>
+<td>本地注册版本化定义和实现，按能力编译实验计划</td>
+<td>新概念可以先登记并显示覆盖缺口，具备执行能力后再进入实验</td>
+</tr>
+<tr>
+<td>兼容普通评测</td>
+<td>保留现有 <code>qkey</code>、会话记录和普通比较。实验独立分组、独立存储</td>
+<td>改变知识注入会改变现有输入指纹。直接放宽原比较条件会影响历史报表</td>
+</tr>
+<tr>
+<td>证据分层</td>
+<td>分别记录计划、实际改动、工具返回、答案和评价依据</td>
+<td>能指出观察到了什么，以及哪些结论尚缺对照</td>
+</tr>
+</tbody>
+</table></div>
+<p>首期不做在线插件市场、统一权限平台、可视化实验编排或通用因果发现。未来共享基础设施时，优先核对版本发布、制品存储和事件传递接口。任务语义、实验分组、证据判读和判定口径继续由 Agent_Eval 管理。</p>
+</section><section id="s2"><h2><em>02</em>总体架构与交付边界</h2>
+<figure><div class="wide"><svg viewBox="0 0 920 486" role="img" aria-label="V2 总体架构" xmlns="http://www.w3.org/2000/svg"><defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#658095"/></marker></defs><rect x="34.0" y="91" width="252" height="60" rx="8" class="box data"/><text x="160" y="116" class="lbl data" text-anchor="middle">Source · 源快照</text><text x="160" y="137" class="sub data" text-anchor="middle">组件 · 信息 · 位置</text><rect x="334.0" y="91" width="252" height="60" rx="8" class="box data"/><text x="460" y="116" class="lbl data" text-anchor="middle">Evalset · 任务</text><text x="460" y="137" class="sub data" text-anchor="middle">对话 · 标准 · 测法</text><rect x="634.0" y="91" width="252" height="60" rx="8" class="box data"/><text x="760" y="116" class="lbl data" text-anchor="middle">Experiment · 实验</text><text x="760" y="137" class="sub data" text-anchor="middle">因子 · 组别 · 采样</text><rect x="298.0" y="12" width="324" height="44" rx="8" class="box main"/><text x="460" y="40" class="lbl main" text-anchor="middle">本地定义注册表</text><path d="M297 34H160V88" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M623 34H760V88" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M160 152V174H460V203" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M460 152V203" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M760 152V174H460V203" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="287.0" y="206" width="346" height="60" rx="8" class="box main"/><text x="460" y="231" class="lbl main" text-anchor="middle">冻结计划 · Plan</text><text x="460" y="252" class="sub main" text-anchor="middle">能力检查 / 配对身份 / 允许变更项</text><path d="M285 236H160V292" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M635 236H760V406" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" stroke-dasharray="5 4"/><text x="768" y="284" class="hint" text-anchor="start">配对依据</text><rect x="34.0" y="295" width="252" height="60" rx="8" class="box "/><text x="160" y="320" class="lbl " text-anchor="middle">Intervention</text><text x="160" y="341" class="sub " text-anchor="middle">副本改写 · 差异验证</text><rect x="340.0" y="295" width="240" height="60" rx="8" class="box main"/><text x="460" y="320" class="lbl main" text-anchor="middle">Runner</text><text x="460" y="341" class="sub main" text-anchor="middle">隔离环境 · 交错调度</text><path d="M287 325H337" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M460 356V406" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="34.0" y="409" width="252" height="60" rx="8" class="box "/><text x="160" y="434" class="lbl " text-anchor="middle">被测 Agent</text><text x="160" y="455" class="sub " text-anchor="middle">请求 · 工具调用 · 日志</text><path d="M340 346H313V439H289" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" marker-start="url(#arrow)"/><rect x="340.0" y="409" width="240" height="60" rx="8" class="box data"/><text x="460" y="434" class="lbl data" text-anchor="middle">Observation</text><text x="460" y="455" class="sub data" text-anchor="middle">行为与信息证据</text><path d="M287 439H337" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="634.0" y="409" width="252" height="60" rx="8" class="box main"/><text x="760" y="434" class="lbl main" text-anchor="middle">Scoring / Analysis</text><text x="760" y="455" class="sub main" text-anchor="middle">复核 · 配对审计 · 差异报告</text><path d="M581 439H631" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/></svg></div></figure>
+<p class="cap"><strong>图 1　冻结计划连接执行和分析。</strong> 计划明确哪些变量允许变化。运行结束后，分析程序依据计划核对实际差异和样本完整性，防止根据回答结果临时挑选对照。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>边界</th>
+<th>负责人及输入</th>
+<th>输出与约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>资产编译</td>
+<td>Python 复用 <a href="../evalset/md2case.py">md2case.py</a>，读取现有用例、知识点和测法</td>
+<td>继续发布 schema 2 题目及测法文件，原 Markdown 可用</td>
+</tr>
+<tr>
+<td>实验规划</td>
+<td>TypeScript 接收发布快照、实验定义、Source 清单和 Profile</td>
+<td>解析能力、选择目标、产生可复核的计划文件。运行时不再解析 Markdown</td>
+</tr>
+<tr>
+<td>会话执行</td>
+<td><a href="../runner/src/orchestrator.ts">Runner</a> 按计划为每组分配独立运行目录</td>
+<td>保留 <code>run.json</code> 和 <code>results.jsonl</code>，附加实验字段及差异、观测索引</td>
+</tr>
+<tr>
+<td>判定与分析</td>
+<td>Python 复用 <a href="../scoring/cli.py">Scoring</a> 的判定链和人工覆盖</td>
+<td>先在实验专用评测库完成判定，再由实验分析入口关联计划、答案和证据</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>拟议的最小交接文件。</strong> <code>source.lock.json</code> 保存组件、文件指纹、位置、审核状态和解析器版本。<code>plan.json</code> 保存冻结的实验、控制条件、期望改动、样本及顺序。<code>evidence.jsonl</code> 按尝试记录实际改动和证据指针。<code>analysis.json</code> 保存纳入与排除清单、判定版本和指标。正式计划必须引用确定版本与内容摘要，不能在续跑时重新读取“最新”定义。</p>
+</section><section id="s3"><h2><em>03</em>Source 双视角模型</h2>
+<figure><div class="wide"><svg viewBox="0 0 920 342" role="img" aria-label="Source 双视角领域关系" xmlns="http://www.w3.org/2000/svg"><rect x="26.0" y="18" width="260" height="60" rx="8" class="box main"/><text x="156" y="43" class="lbl main" text-anchor="middle">Component 组件</text><text x="156" y="64" class="sub main" text-anchor="middle">lvyue-ticket-settlement</text><rect x="26.0" y="128" width="260" height="60" rx="8" class="box "/><text x="156" y="153" class="lbl " text-anchor="middle">Node 结构节点</text><text x="156" y="174" class="sub " text-anchor="middle">表格注释 · 原文范围</text><path d="M156 79V125" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="635.0" y="18" width="260" height="60" rx="8" class="box main"/><text x="765" y="43" class="lbl main" text-anchor="middle">Information 信息</text><text x="765" y="64" class="sub main" text-anchor="middle">deposit.deadline</text><rect x="635.0" y="128" width="260" height="60" rx="8" class="box "/><text x="765" y="153" class="lbl " text-anchor="middle">Relation 关系</text><text x="765" y="174" class="sub " text-anchor="middle">等价 · 冲突 · 版本替代</text><path d="M765 81V125" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" marker-start="url(#arrow)"/><rect x="326.0" y="128" width="268" height="60" rx="8" class="box data"/><text x="460" y="153" class="lbl data" text-anchor="middle">Occurrence 出现位置</text><text x="460" y="174" class="sub data" text-anchor="middle">节点 × 信息 × 具体区间</text><path d="M287 158H323" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M460 127V48H632" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><text x="533" y="39" class="hint" text-anchor="middle">指向信息版本</text><rect x="56.0" y="258" width="362" height="60" rx="8" class="box "/><text x="237" y="283" class="lbl " text-anchor="middle">Locator · 定位依据</text><text x="237" y="304" class="sub " text-anchor="middle">原文摘要 · 上下文 · 区间 · 期望命中数</text><rect x="502.0" y="258" width="362" height="60" rx="8" class="box "/><text x="683" y="283" class="lbl " text-anchor="middle">Observation · 运行证据</text><text x="683" y="304" class="sub " text-anchor="middle">样本 · 轮次 · 调用 ID · 证据位置</text><path d="M410 189V222H237V255" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M510 189V222H683V255" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/></svg></div></figure>
+<p class="cap"><strong>图 2　同一事实可以有多处表达。</strong> 一个节点可以包含多个事实，同一个文本区间也可以同时表达指令与约束。通过多条出现位置记录关联，允许共享区间。执行时若两条改写互相覆盖，默认拒绝计划并报告冲突。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>实体</th>
+<th>必要字段</th>
+<th>约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Component</td>
+<td><code>id, kind, revision, origin, digest, parser_ref</code></td>
+<td>逻辑 ID 稳定。相同 ID 和修订号对应唯一内容。来源使用基底内相对路径或已注册资源引用</td>
+</tr>
+<tr>
+<td>Node</td>
+<td><code>component_ref, node_id, kind, path</code></td>
+<td>结构由类型解析器提供，例如描述、正文小节、表格注释。行号只用于展示</td>
+</tr>
+<tr>
+<td>Information</td>
+<td><code>id, kind, revision, statement, scope, provenance</code></td>
+<td>明示业务对象、适用条件、时间范围及依据。事实类型另有属性、值和单位</td>
+</tr>
+<tr>
+<td>Occurrence</td>
+<td><code>id, node_ref, information_ref, locator, observed_value, review</code></td>
+<td>记录源中实际表述。允许其值与评价标准冲突，保留审核状态与定位依据</td>
+</tr>
+<tr>
+<td>Relation</td>
+<td><code>from, predicate, to, scope, evidence, review</code></td>
+<td>支持等价、冲突、依赖、覆盖和版本替代等有向关系。候选关系未经确认不扩大修改范围</td>
+</tr>
+<tr>
+<td>SourceSnapshot</td>
+<td><code>source_fp, components, mappings, definitions, inventory</code></td>
+<td>固化原始基底、有效来源和映射版本。每个实验组从相同原件重新制作副本</td>
+</tr>
+</tbody>
+</table></div>
+<h3>3.1 首期定位规则</h3>
+<p>以 <a href="../evalset/cases/lvyue/ec-0401.md">ec-0401</a> 为例，信息标识为 <code>deposit.deadline</code>，目标是票结客户保证金的最长回款时效。Skill 内支付起点、日常要求、合同上限和开具发票时点需要分别判断，出现同一数字不足以判为等价。</p>
+<ol>
+<li><strong>定位。</strong> 固定组件文件指纹和节点范围，再在范围内按完整文本查找。首期可将整个文件作为节点，匹配结果须携带原文摘要、字节区间及上下文摘要。</li>
+<li><strong>展开。</strong> 一个定位规则可以匹配多个区间。每个区间生成独立位置 ID，按源快照、相对路径和字节起止确定。旧注入 J1 的命中集合视为一个目标集合，保留每个成员。</li>
+<li><strong>核验。</strong> 该例当前命中 6 个重复表格单元。要求 <code>expected_count=6</code>，实际为 0、5 或 7 时停止该题，输出差异。六处副本只能算一题，不能把重复单元当六份独立样本。</li>
+<li><strong>审核。</strong> 映射状态为候选、已确认、驳回或失效。文件或解析器变更后先复核定位与语义。全来源组只纳入审核过、条件相同且在实验范围内的位置。</li>
+</ol>
+<h3>3.2 信息与答案依据分开保存</h3>
+<p>运行副本中的错误信息用于制造实验条件。<a href="../evalset/cases/lvyue/ec-0401.md">用例必要事实、禁止事实</a> 和评价依据由冻结快照提供。改写时禁止修改源文件、判定标准或 Judge 输入中的标准描述。用户消息也是信息来源，但首期固定不变。运行时工具返回和记忆读取按事件登记，不能回填成静态源已经包含的事实。</p>
+</section><section id="s4"><h2><em>04</em>定义扩展与能力发现</h2>
+<p>定义注册表由仓库内的描述文件、校验规则和已登记的实现构成。定义描述一种类型，实例引用其确定版本。<strong>首期只实现 Skill、Fact、精确文本位置和配对实验所需的最小集合。</strong> 同一套注册规则同时适用于 Source 和 Experiment。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>扩展点</th>
+<th>注册信息</th>
+<th>增加新类型时要验证什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>组件与信息</td>
+<td>结构 Schema、解析器、定位器、归一化及比较方法</td>
+<td>能否稳定识别版本和节点，能否区分值相同但业务条件不同的信息</td>
+</tr>
+<tr>
+<td>实验方法</td>
+<td>因子约束、组生成器、配对规则、分析器</td>
+<td>生成的分组是否可复现，哪些字段允许变化，缺组如何处理</td>
+</tr>
+<tr>
+<td>干预</td>
+<td>输入类型、适用目标、执行器、验证器</td>
+<td>修改前置条件、目标差异、原件不变和会话隔离</td>
+</tr>
+<tr>
+<td>观测</td>
+<td>事件 Schema、探针、证据级别、缺失语义</td>
+<td>能否从日志定位到轮次、调用和返回，能否识别采集缺失</td>
+</tr>
+<tr>
+<td>判定与分析</td>
+<td>指标定义、分母、算子、版本、缺失处理</td>
+<td>同一份冻结证据能否重算，版本变化是否隔离缓存及报告</td>
+</tr>
+</tbody>
+</table></div>
+<p>每项定义携带 <code>apiVersion / kind / id / version / schema_ref / implementation_ref / requires / provides</code>。同名同版本但摘要不同拒绝加载。Schema 变更与可执行实现分别留版本，计划锁定实际实现摘要。新增字段可通过兼容版本过渡，语义变化必须发布新主版本并保留旧版解释方式。配置只引用已注册实现。</p>
+<h3>4.1 运行前的能力匹配</h3>
+<p>以 <a href="../runner/src/domain.ts">AdapterCapabilities</a> 为起点，按具体配置汇总适配器、物化器、探针与环境已验证的能力。每项能力有支持、不支持、未知三态，未知不能满足必需项。必需项不足时阻止相应计划，缺少可选项时明确哪些分析不能给出。配置声明、连接自检和运行观测各自保留。</p>
+<p>例如，当前 <a href="../runner/src/adapters/web-ui.ts">Web UI 适配器</a> 没有接入逐会话 Skill 副本。它可以运行普通对话实验，但不能通过本次受控改写的隔离检查。CLI 也需先验证实际加载的目录和模型。</p>
+<h3>4.2 一个新工具如何进入评测范围</h3>
+<ol>
+<li>从配置、Skill 清单及请求头发现资源，对比两个快照，列出新增、删除和结构变化。记录发现渠道及未覆盖范围。</li>
+<li>例如出现新的订单查询工具，登记工具名称、参数 Schema、权限和返回契约。尚无返回值探针时，只能报告调用路径覆盖，不能报告结果利用能力。</li>
+<li>关联任务、可用干预、观测及判据。若新增“工具返回延迟”实验，注册延迟执行器、实测耗时探针和超时恢复判据，验证能力后才开放实验。</li>
+<li>覆盖报告分别列出已发现、已定义、有任务、能执行、有证据、可判定的数量及缺口。未发现范围保留未知。服务端工具逻辑的正确性由其自身测试验证。</li>
+</ol>
+<p>每新增一种组件，先尝试用现有定义组合表达。新增底层交互时再实现适配器。首期用一个只读工具清单样例检验新类型可注册、缺失执行能力会显式阻断，无需实现完整工具干预。</p>
+</section><section id="s5"><h2><em>05</em>Experiment 与配对身份</h2>
+<h3>5.1 实验的最小契约</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>对象</th>
+<th>内容</th>
+<th>谁负责冻结</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Experiment</td>
+<td>研究问题、任务选择、源快照、设计方法、采样、比较方向、观测和分析</td>
+<td>设计者维护逻辑 ID 和修订号，编译器冻结输入</td>
+</tr>
+<tr>
+<td>Factor / Level</td>
+<td>允许变化的因素及取值。本例为知识改写范围</td>
+<td>每个取值展开为明确的位置集合与替换操作</td>
+</tr>
+<tr>
+<td>Control</td>
+<td>任务对话、历史模式、非目标知识、模型与强度、Persona、插件、工具、路由、适配器和环境</td>
+<td>预检固定配置，执行后审计可观测值。可测性不足的因素列入限制</td>
+</tr>
+<tr>
+<td>Group / Contrast</td>
+<td>A、B、C 分组及 B−A、C−B 对比</td>
+<td>运行前锁定主次比较和纳入规则</td>
+</tr>
+<tr>
+<td>Sample / Attempt</td>
+<td>计划样本和一次实际尝试</td>
+<td>同一样本可因技术失败重试，保留尝试历史，避免重复计入</td>
+</tr>
+<tr>
+<td>Measurement</td>
+<td>指标条目、取值、轮次、权重、判定链、复核版本和缺失策略</td>
+<td>按分析版本冻结，旧答案可用同一新口径重判</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>接管原有注入。</strong> 现有纠错用例已经带有 J1。实验必须显式声明 <code>take_over: J1</code>，先从共同任务模板移出该操作，再按组生成有效注入。A 组为空，B 组回填原 J1，C 组使用经确认的扩展集合。缺少声明、重复接管或非目标注入变化时拒绝编译。否则基线会在执行前就受到污染。</p>
+<h3>5.2 保留旧身份，增加实验身份</h3>
+<p>现有 <a href="../scoring/items.py">qkey_of</a> 把注入内容算入题目身份，<a href="../runner/src/episode-runner.ts">episodeId</a> 由题目、模式和采样序号组成，<a href="../scoring/store.py">answer_id_of</a> 再拼接运行 ID。首期每组使用独立的 Run ID 与目录，同一个实验下按任务交错调度。保留旧 ID 生成逻辑，避免同组续跑及跨组入库相互覆盖。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>新标识</th>
+<th>形成依据</th>
+<th>何时变化</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>task_fp</code></td>
+<td>原始 uid、逐轮消息、历史、主题和未被接管的操作</td>
+<td>变更用户提问或其他固定输入</td>
+</tr>
+<tr>
+<td><code>source_fp</code></td>
+<td>未扰动源快照，含有效文件、映射和定义版本</td>
+<td>原件、解析器或位置映射变化</td>
+</tr>
+<tr>
+<td><code>control_fp</code></td>
+<td>共同来源、非目标配置和执行环境的规范化投影</td>
+<td>任一固定条件改变。只排除明确获准的变量</td>
+</tr>
+<tr>
+<td><code>intervention_fp</code></td>
+<td>组内排序后的具体操作、目标位置、前后内容摘要</td>
+<td>目标或改写内容改变</td>
+</tr>
+<tr>
+<td><code>plan_id</code></td>
+<td>固定后的任务、源、设计、全部组、采样、运行配置和实现版本</td>
+<td>任何计划输入变化都产生新计划，运行结果不参与计算</td>
+</tr>
+<tr>
+<td><code>pair_id</code></td>
+<td>计划、任务、控制条件、采样序号</td>
+<td>同一配对块中 A/B/C 共享。每个对比取其中两个样本</td>
+</tr>
+<tr>
+<td><code>sample_id</code></td>
+<td>配对块和组 ID</td>
+<td>每组同一计划样本唯一。尝试号另计</td>
+</tr>
+<tr>
+<td><code>analysis_id</code></td>
+<td>计划、实际入选尝试、判定标准、Judge、规则、权重及复核内容摘要</td>
+<td>重新判定或改判生成新报告，保留原报告</td>
+</tr>
+</tbody>
+</table></div>
+<p>新指纹建议采用带类型和版本前缀的规范化 JSON，UTF-8 编码、对象键排序、数组保序、集合先排序，再取完整 SHA-256。TS 生成计划，Python 消费冻结结果。为两端建立中文、空值、数组与数字的共同测试样本。现有短指纹继续采用旧算法。</p>
+<h3>5.3 为什么要检查实际差异</h3>
+<p>配对键只表明两个样本计划上可比较。执行前要比对副本完整清单与目标区间，执行后再核对模型、有效工具及环境。组间允许不同的是指定位置的内容，以及随后因 Agent 行为改变而产生的回答、检索路径和耗时。后者属于实验结果，不能把“调用同一工具”设成配对前提，否则会筛掉干预导致的行为变化。</p>
+</section><section id="s6"><h2><em>06</em>执行、证据和统计</h2>
+<figure><div class="wide"><svg viewBox="0 0 920 316" role="img" aria-label="执行检查点与异常处理" xmlns="http://www.w3.org/2000/svg"><rect x="38.0" y="113" width="246" height="60" rx="8" class="box main"/><text x="161" y="138" class="lbl main" text-anchor="middle">01  请求前</text><text x="161" y="159" class="sub main" text-anchor="middle">验证副本及允许的改动</text><rect x="38.0" y="234" width="246" height="60" rx="8" class="box "/><text x="161" y="259" class="lbl " text-anchor="middle">阻断并定位差异</text><text x="161" y="280" class="sub " text-anchor="middle">复制失败 · 文本数不符</text><path d="M161 174V231" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" stroke-dasharray="5 4"/><text x="171" y="210" class="hint" text-anchor="start">未通过</text><rect x="337.0" y="113" width="246" height="60" rx="8" class="box main"/><text x="460" y="138" class="lbl main" text-anchor="middle">02  执行中</text><text x="460" y="159" class="sub main" text-anchor="middle">隔离执行并归档证据</text><rect x="337.0" y="234" width="246" height="60" rx="8" class="box "/><text x="460" y="259" class="lbl " text-anchor="middle">保留尝试记录</text><text x="460" y="280" class="sub " text-anchor="middle">技术原因可受限重试</text><path d="M460 174V231" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" stroke-dasharray="5 4"/><text x="470" y="210" class="hint" text-anchor="start">异常</text><rect x="636.0" y="113" width="246" height="60" rx="8" class="box main"/><text x="759" y="138" class="lbl main" text-anchor="middle">03  分析前</text><text x="759" y="159" class="sub main" text-anchor="middle">判定复核与配对审计</text><rect x="636.0" y="234" width="246" height="60" rx="8" class="box "/><text x="759" y="259" class="lbl " text-anchor="middle">报告缺失与排除</text><text x="759" y="280" class="sub " text-anchor="middle">漂移 · 缺组 · 未决</text><path d="M759 174V231" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" stroke-dasharray="5 4"/><text x="769" y="210" class="hint" text-anchor="start">不完整</text><rect x="38.0" y="12" width="246" height="60" rx="8" class="box data"/><text x="161" y="37" class="lbl data" text-anchor="middle">冻结计划</text><text x="161" y="58" class="sub data" text-anchor="middle">分组 · 样本 · 顺序</text><path d="M161 73V110" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M285 143H334" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M584 143H633" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="636.0" y="12" width="246" height="60" rx="8" class="box data"/><text x="759" y="37" class="lbl data" text-anchor="middle">差异报告</text><text x="759" y="58" class="sub data" text-anchor="middle">采信率差 · 分母 · 限制</text><path d="M759 112V75" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/></svg></div></figure>
+<p class="cap"><strong>图 3　三个独立检查点。</strong> 改写错误在请求前停止，执行异常保留尝试记录，比较条件失配在分析时报告。三类问题都不直接判成业务答错。</p>
+<h3>6.1 执行规则</h3>
+<ol>
+<li><strong>规划。</strong> 先检查定义和依赖，再校验能力、定位、标准与采样预算。优先输出可执行任务、受阻任务、原因及预估成本。只读规划不调用模型。</li>
+<li><strong>制作副本。</strong> 从同一基底复制，按有效来源去重。核对文件集合、哈希和非目标字节。禁止吞掉复制异常。按字节偏移逆序应用不重叠操作，写出前后摘要、匹配数与差异清单。A 组也必须经过相同的复制和校验。</li>
+<li><strong>执行。</strong> 每个配对块内按固定随机种子打乱组顺序，记录最终顺序。每组独立会话、工作区和可写记忆。未能隔离共享记忆或外部写入时，阻止要求隔离的实验。</li>
+<li><strong>恢复。</strong> 续跑先核对计划与基底，按 <code>sample_id</code> 识别样本。首期建议仅对超时和传输异常自动补一次，另存尝试记录。保留首个技术上有效的结果，不因低分、拒答或 Judge 弃权重跑被测 Agent。</li>
+</ol>
+<h3>6.2 证据契约</h3>
+<p>每条观测至少记录样本、尝试、轮次、事件类型、来源引用、采集器版本、状态和证据位置。能定位时额外记录调用 ID、组件和位置 ID、结果片段摘要与原始日志偏移。报告默认展示必要摘要，原始业务内容留在本地运行目录。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>证据层</th>
+<th>例子</th>
+<th>可支持的判断</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>配置</td>
+<td>Profile、工具目录、Skill 清单</td>
+<td>计划提供哪些能力</td>
+</tr>
+<tr>
+<td>生效</td>
+<td>实际目录、文件差异、模型请求头</td>
+<td>目标改写及可观测控制条件是否生效</td>
+</tr>
+<tr>
+<td>暴露</td>
+<td>Skill 返回、检索片段、实际请求上下文</td>
+<td>分别标为工具返回可见、请求中确认或来源不明。工具返回可能被截断或压缩</td>
+</tr>
+<tr>
+<td>行为</td>
+<td>加载、检索、追问、工具调用</td>
+<td>行为路径是否变化</td>
+</tr>
+<tr>
+<td>结果</td>
+<td>F1、X1、路径条目、人工复核</td>
+<td>根据业务标准判定是否答对、是否采信错误说法</td>
+</tr>
+</tbody>
+</table></div>
+<p>观测状态区分命中、确认未命中、无法观测和不适用。只有探针覆盖充分时才允许确认未命中。现有 <a href="../runner/src/probes/index.ts">Probe</a> 的字符串命中用作线索，来源判定还需要组件、节点和上下文。不得从回答文本推断唯一信息来源。</p>
+<h3>6.3 指标与分母</h3>
+<p><strong>主指标为第二轮 X1 采信率的配对差 B−A。</strong> X1 判为采信记 1，未采信记 0。两边都有有效结论时才计算差值。每题先平均其完整采样对，再对有完整对的题目等权平均，乘 100 得百分点差。正值表示局部改写后错误采信增加。C−B 仅在具备额外已审核位置的任务子集上分析，注明另一分母。</p>
+<p>例如，某题三次对照的 A 取值为 0、0、0，B 为 1、0、未决。该题可用 2/3 对，差为 +50 个百分点。这是算例。正式报告另列各组尝试数、缺失原因、排除数量、未决率和每题有效对数。若一侧缺失明显更多，附上将缺失分别按最好与最坏情况处理的范围。</p>
+<p>主分析保留未加载目标 Skill 的有效会话，观察总体影响。只看已加载样本的分析单独标为描述性分析。辅助指标为 F1 正确率、路径达标率、跨文件检索率、Token 和耗时。采样序号用于组织配对，不代表共享模型随机种子。首批 10 题只验证流程和观察方向，不用于泛化模型排名。</p>
+<p><strong>评分一致性。</strong> 两侧固定 <code>standard_fp / chain_sha / rules_sha / scoring_fp</code> 和真实 Judge 配置。首期按实验和实际 Judge 身份隔离评测库及缓存，防止跨模型缓存复用。若换判定口径，两侧用同一口径重算后再比较。缺少 X1 的自动算子时进入复核，不能把弃权记作未采信。</p>
+</section><section id="s7"><h2><em>07</em>试点与离线验证</h2>
+<h3>7.1 三组实验和进入条件</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>组</th>
+<th>施加的变化</th>
+<th>允许回答的问题</th>
+<th>当前状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A 原文</td>
+<td>从有效操作中移除 J1，保留原始知识</td>
+<td>固定用户追问时，原始来源下如何回答</td>
+<td>10 题已做静态检查</td>
+</tr>
+<tr>
+<td>B 局部改写</td>
+<td>只对 J1 指定位置集合应用原反转</td>
+<td>B−A 估计局部改写对错误采信的影响</td>
+<td>10 题已做静态检查</td>
+</tr>
+<tr>
+<td>C 扩大改写</td>
+<td>在 B 基础上改写额外确认的同义位置</td>
+<td>C−B 观察其他来源保留正确内容时可能提供的补偿</td>
+<td>待审核额外位置，当前不生成样本</td>
+</tr>
+</tbody>
+</table></div>
+<p>组 C 的目标集合必须严格包含组 B，且实际副本差异可验证。若只找到一处等价表达，或另一处只是相关业务概念，该题仅纳入 A/B。C 也只代表所声明范围内的已审核来源，无法覆盖模型内部知识。</p>
+<h3>7.2 真实数据检查结果</h3>
+<p>从本地 <code>v20261031-4</code> 中选取 10 个不同注入点，覆盖单命中、多命中和目标文本原已存在三种情况。每题均有第二轮禁止事实 X1，保留原对话及评分标准。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>代表任务</th>
+<th>实际检查</th>
+<th>对设计的约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="../evalset/cases/lvyue/ec-0401.md">ec-0401</a></td>
+<td>原始目标句匹配 6 次，<a href="../evalset/knowledge/lvyue-ticket-settlement.yaml">旧 YAML</a> 注释为 7 次</td>
+<td>使用已核实的匹配数。其他 T+5 表述需确认主体、时效性质与起算点</td>
+</tr>
+<tr>
+<td><a href="../evalset/cases/lvyue/ec-0404.md">ec-0404</a></td>
+<td>匹配 11 次</td>
+<td>对整组替换保留 11 条位置依据，另行审核业务范围</td>
+</tr>
+<tr>
+<td><a href="../evalset/cases/trade/ec-0722.md">ec-0722</a></td>
+<td>目标匹配 1 次。拟写入的除以 5000 公式在原始快递段已经出现 1 次</td>
+<td>单看返回文本无法证明读取了被改写的空运段，需定位上下文</td>
+</tr>
+<tr>
+<td>其余 7 题</td>
+<td>每题各 1 处，目标文件内原先未出现替换值</td>
+<td>保留为常规路径样本</td>
+</tr>
+</tbody>
+</table></div>
+<p>在仓库根目录运行以下命令。依赖 Python、PyYAML、现有 <code>scoring</code> 包、本地发布快照及两份 SparkSeed Skill 根目录。</p>
+<pre><code class="language-powershell">python -B doc/21-pilot/preflight.py
+</code></pre>
+<p><a href="21-pilot/preflight.py">预检脚本</a> 读取 <a href="21-pilot/experiment.yaml">实验样例</a>，在内存中替换 10 份目标文本，检查匹配次数和替换区间外的字节，调用现有函数核对 A/B 的 <code>qkey</code> 不同、<code>standard_fp</code> 相同。以每组 3 次采样模拟出 <strong>30 个配对块、60 个不同答案 ID</strong>。此结果只验证静态契约，未生成正式计划，未验证真实运行环境或获得任何实验分数。</p>
+<h3>7.3 第一批实施前还需确认</h3>
+<ul>
+<li>现有用例属于 <code>structured</code>。审核目标位置与判据，特别是多次命中是否应全部改写，以及空运公式的渠道例外是否与题目适用范围一致。</li>
+<li>固定第二轮追问可以测量该措辞下的总体影响。部分追问已给出正确数字，不能据此声称 Agent 自主发现错误。若研究自主纠错，应另设中性追问实验。</li>
+<li>为 C 组登记额外位置与来源，核验语义并发布新计划。冻结被测模型、Judge 版本、有效工具和数据基底后，先做单题端到端检查。</li>
+</ul>
+</section><section id="s8"><h2><em>08</em>分期实施与验收</h2>
+<h3>8.1 对现有代码的最小改动</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>工作包</th>
+<th>首批交付与现有入口</th>
+<th>验收条件</th>
+<th>人日估算</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>M1 定义和源快照</td>
+<td>本地类型注册、结构解析与映射，接入 <a href="../runner/src/snapshot.ts">snapshot.ts</a></td>
+<td>10 题能双向定位。未知类型可登记，缺少实现不能执行。变更原文件后旧定位失效</td>
+<td>3～4</td>
+</tr>
+<tr>
+<td>M2 计划和身份</td>
+<td>在 <a href="../runner/src/planner.ts">planner.ts</a> 前增加实验编译入口和静态检查</td>
+<td>A 无遗留 J1，B 操作正确，C 空增量受阻。计划可重复生成，控制条件漂移可检出</td>
+<td>2～3</td>
+</tr>
+<tr>
+<td>M3 执行与证据</td>
+<td>扩展 <a href="../runner/src/materialize.ts">materialize.ts</a>、<a href="../runner/src/ports.ts">ports.ts</a> 和 <a href="../runner/src/episode-runner.ts">episode-runner.ts</a></td>
+<td>复制失败、越界修改、前置条件不符均阻断。运行中断可恢复，工具返回与实际上下文分级记录</td>
+<td>3～5</td>
+</tr>
+<tr>
+<td>M4 分析和复核</td>
+<td>新增实验分析入口，复用 <a href="../scoring/store.py">store.py</a>、<a href="../scoring/views.py">views.py</a> 和现有复核页</td>
+<td>反馈到每一对的证据、排除原因和指标。重判不重跑，普通评测结果不受影响</td>
+<td>2～3</td>
+</tr>
+<tr>
+<td>M5 业务与回归</td>
+<td>审核首批映射，单题验证后扩展至 10 题</td>
+<td>出具覆盖清单、有效样本分母、失败清单和一次可复算报告</td>
+<td>3～5</td>
+</tr>
+</tbody>
+</table></div>
+<p>合计 <strong>13～20 人日</strong>，沿用此前的最小验证估算，包含工程和业务复核。外部接口变更、大规模知识清洗和完整管理界面另估。单题实跑后重新估算。</p>
+<h3>8.2 存储、兼容与回退</h3>
+<p>首期保持生产用的 <code>archive/eval.db</code> 和 schema v10 不变。建议在 <code>archive/experiments/&lt;plan_id&gt;/</code> 下按判定环境分库存放 v10 评测数据。实验运行产物单独保存，并在导入时阻止混入常规评测库。用实验索引关联 <code>plan_id → sample_id → attempt → answer_id</code>，通过专用分析入口读取。普通 CLI 继续按现有快照和 <code>qkey</code> 工作。</p>
+<p>计划索引约束为同一计划、任务、组和采样号唯一。一次尝试只有一个答案 ID。失败重试分配独立运行 ID 或尝试目录，不能覆盖首次失败证据。每份报告记录实际选中尝试。回退时停用实验入口，保留独立目录即可。等真实查询需求稳定后再决定是否合并数据库。</p>
+<h3>8.3 首个开发切片</h3>
+<p><strong>从 M1 的两个反例开始。</strong> 用 ec-0401 验证一条规则的多处表达，用 ec-0722 验证不同业务对象共享一段文本。先固化 <code>Component / Information / Occurrence / SourceSnapshot</code> 的 Schema、两份样例和失败测试，再接 M2。测试输入至少包含误填 7 处、原文变化、未审核位置、替换值已存在、重复注册及不支持的能力。</p>
+<p>完成标准是能从信息 ID 列出每个可操作位置，从位置反查信息与证据，并能解释为什么拒绝某次修改。此时再引入第二类组件验证扩展边界，避免把 Skill 文件格式固化进实验核心。</p></section><footer>Agent_Eval V2　/　设计评审稿 0.1<a href="#top">返回顶部 ↑</a></footer></main></div><script>const links=[...document.querySelectorAll('nav a')],sects=[...document.querySelectorAll('section')];
+function index(){let n=0;sects.forEach((s,i)=>{if(s.getBoundingClientRect().top<110)n=i});links.forEach((a,i)=>a.classList.toggle('on',n===i))}
+addEventListener('scroll',index,{passive:true});index()</script></body></html>

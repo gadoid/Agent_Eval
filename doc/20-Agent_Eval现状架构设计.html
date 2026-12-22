@@ -1,0 +1,509 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent_Eval 现状架构设计 · b529e2b</title><style>
+*{box-sizing:border-box}html{scroll-padding:24px;background:#fff;color:#223646;--teal:#05786d;--navy:#112f43;--line:#d9e4eb}
+body{margin:0;font:16px/1.84 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+a{color:var(--teal);text-decoration:underline;text-decoration-color:#98c9bd;text-underline-offset:4px}a:hover{color:#164d75}
+.layout{display:grid;max-width:1380px;margin:auto;grid-template-columns:260px minmax(0,1fr)}
+aside{border-right:1px solid var(--line);background:#f7fafb;padding:0 20px}
+.stick{top:0;position:sticky;padding:42px 0;max-height:100vh;overflow:auto}
+.brand{font-size:23px;font-weight:bold;color:var(--navy);letter-spacing:-.6px}
+.tag{font:600 11px/1.6 Consolas,monospace;letter-spacing:1.7px;color:var(--teal)}
+aside .brand,aside .tag,.notes{margin:0 12px}
+nav{display:grid;gap:6px;margin:38px 0}
+nav a{color:#3d5568;display:flex;padding:9px 12px;text-decoration:none;font-size:14px;gap:10px;line-height:1.6;border-radius:6px}
+nav a:hover,nav a.on{background:#ddf1ec;color:#00695e;font-weight:600}
+em{color:#0b8074;font:600 .9em/1.8 Consolas,monospace;font-style:normal}
+.notes{border-top:1px solid var(--line);color:#547081;padding-top:18px;font-size:13px}
+.notes a{display:block;margin:6px 0}
+main{min-width:0;padding:47px clamp(24px,5vw,72px) 64px}
+h1,h2,h3,strong{color:var(--navy)}h1{font-size:clamp(30px,3.45vw,48px);margin:0;letter-spacing:-1px;line-height:1.35}
+header{margin-bottom:40px}header p:first-of-type{font-size:13px;color:#4e697b;margin:12px 0 23px}
+header p:nth-of-type(2){font-size:18px;line-height:1.8;border-left:4px solid #098176;padding:3px 0 3px 19px}
+header p:last-child{color:#597082;font-size:14px}
+section{border-top:1px solid var(--line);margin:40px 0 50px}h2{display:flex;align-items:baseline;gap:15px;font-size:27px;line-height:1.45;margin:26px 0 16px}
+h2 em{font-size:.74em}h3{font-size:20px;font-weight:650;margin:31px 0 13px}
+p{margin:14px 0}li{margin:9px 0}ol,ul{padding-left:25px}li::marker{color:var(--teal);font-weight:bold}
+code{background:#edf3f5;color:#24546b;font: .9em/1.7 Consolas,monospace;padding:.12em .28em;border-radius:4px;word-break:break-word}
+.table{margin:22px 0;border:1px solid var(--line);border-radius:8px;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14.5px;line-height:1.7;table-layout:fixed}
+td,th{padding:11px 15px;vertical-align:top}th{background:#e7f1f4;color:#1b4355;font-weight:600}
+td{border-top:1px solid #e0e8ed}td:first-child{color:#12394f;font-weight:600}th:first-child{width:24%}tr:nth-child(even){background:#f8fafb}
+figure{margin:22px 0 10px;background:#f1f6f8;border-radius:10px;padding:12px 10px}.wide{overflow:auto}
+svg{display:block;width:100%;min-width:690px;height:auto}svg .box{fill:white;stroke:#b7cbd6;stroke-width:1.2}svg .box.main{fill:#14394e;stroke:#14394e}svg .box.data{fill:#dcf1eb;stroke:#82beb4}
+svg .lbl{font-size:17px;font-weight:650;fill:#1c374a}svg .sub{font-size:14px;fill:#3c6274}svg .lbl.main{fill:white}svg .sub.main{fill:#cde6f4}svg .hint,svg .step{font-size:14.7px;fill:#316377}svg text.data{fill:#075f55}
+.cap{font-size:14px;color:#496578;margin:10px 0 22px}
+footer{padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:#688394;font-size:13px}
+@media(max-width:1010px){.layout{display:block}aside{border-bottom:1px solid var(--line)}.stick{padding:18px 0;max-height:none}.brand,.notes{display:none}nav{margin:10px 0 0;grid-template-columns:repeat(4,1fr)}nav a{padding:5px 7px;gap:5px;font-size:13px}main{padding-top:29px}}
+@media(max-width:700px){nav{grid-template-columns:1fr 1fr;gap:2px}main{padding:26px 17px}aside{padding:0 10px}body{font-size:15px}h2{font-size:22px;gap:9px}h3{font-size:18px}header p:nth-of-type(2){font-size:16px}thead th:first-child{width:28%}td,th{padding:10px 8px}figure:before{content:'左右滑动查看全图';font-size:12px;color:#496578}table{min-width:540px}.table:before{content:'左右滑动查看表格';display:block;font-size:12px;padding:3px 9px;color:#496578}}
+@media print{@page{size:A4;margin:15mm 14mm}body{font-size:10pt;line-height:1.55;print-color-adjust:exact}aside,footer{display:none}.layout{display:block}main{padding:0}header{margin:0}header p:nth-of-type(2){font-size:12pt}h1{font-size:24pt}h2{font-size:17pt}h3{font-size:13pt}h1,h2,h3,figure{break-after:avoid}section{margin:20px 0}figure,tr,li{break-inside:avoid}svg{min-width:0}table,.cap{font-size:9pt}td,th{padding:6px 8px}.table,.wide{overflow:visible}.table:before,figure:before{display:none}table{min-width:0}a{color:inherit;text-decoration:none}}
+</style></head>
+<body><div id="top" class="layout"><aside><div class="stick"><div class="brand">Agent_Eval</div><div class="tag">ARCHITECTURE  /  20</div><nav aria-label="章节"><a href="#s1"><em>01</em>系统全貌</a><a href="#s2"><em>02</em>评测资产与快照</a><a href="#s3"><em>03</em>执行、隔离与观测</a><a href="#s4"><em>04</em>判定、复核与计分</a><a href="#s5"><em>05</em>数据模型与变更影响</a><a href="#s6"><em>06</em>复核服务与结果比较</a><a href="#s7"><em>07</em>实例追踪</a><a href="#s8"><em>08</em>运行环境、恢复与扩展边界</a></nav>
+<div class="notes">代码基线　b529e2b<a href="20-Agent_Eval现状架构设计.md">Markdown 文档 ↗</a><a href="README.md">项目文档目录 ↗</a>图表可离线查看。源码链接按仓库相对路径打开。</div></div></aside>
+<main><header><h1>Agent_Eval 现状架构设计</h1>
+<p>基线 <code>main</code> · <code>b529e2b</code> · 2026-11-06 提交 ｜ 本地评测集 <code>v20261031-4</code> ｜ 评测库结构 v10</p>
+<p><strong>Agent_Eval 用一组可重复执行的对话，检查 Agent 能否找到知识、正确使用知识，并在多轮对话中处理冲突。</strong> 它同时保留回答内容和执行轨迹，因此可以分别检查结果和路径。评测人员还可以在不重新调用被测 Agent 的情况下，更换判定标准、复核答案或调整权重。</p>
+<p>本文以本地代码为准。第 1 节给出系统全貌，第 2～6 节解释实现，第 7 节用真实会话说明证据边界，第 8 节列出运行依赖和扩展位置。旧版 <a href="05-概要设计方案.md">概要设计</a> 和 <a href="06-详细设计方案.md">详细设计</a> 保留早期决策背景。</p>
+</header><section id="s1"><h2><em>01</em>系统全貌</h2>
+<p>系统由三个可独立运行的程序组成。<strong>编译器定义测什么，执行器记录发生了什么，评分系统决定证据支持什么结论。</strong> 复核服务属于评分系统。被测 Agent、模型服务和可选的判定模型在评测程序之外运行。</p>
+<figure><div class="wide"><svg viewBox="0 0 930 466" role="img" aria-label="系统组件及数据流" xmlns="http://www.w3.org/2000/svg"><defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#658095"/></marker></defs><rect x="46.0" y="17" width="236" height="60" rx="8" class="box "/><text x="164" y="42" class="lbl " text-anchor="middle">用例与测法</text><text x="164" y="63" class="sub " text-anchor="middle">Markdown · 注入定义 · YAML</text><rect x="46.0" y="129" width="236" height="60" rx="8" class="box main"/><text x="164" y="154" class="lbl main" text-anchor="middle">01   编译评测集</text><text x="164" y="175" class="sub main" text-anchor="middle">md2case  /  Python</text><rect x="46.0" y="240" width="236" height="60" rx="8" class="box data"/><text x="164" y="265" class="lbl data" text-anchor="middle">评测集快照</text><text x="164" y="286" class="sub data" text-anchor="middle">JSONL + 测法文件</text><path d="M164 80V126" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M164 192V237" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="352.0" y="17" width="236" height="60" rx="8" class="box "/><text x="470" y="42" class="lbl " text-anchor="middle">被测 DSH Agent</text><text x="470" y="63" class="sub " text-anchor="middle">Profile · Skill 基底 · CLI / Web</text><rect x="352.0" y="129" width="236" height="60" rx="8" class="box main"/><text x="470" y="154" class="lbl main" text-anchor="middle">02   执行与采集</text><text x="470" y="175" class="sub main" text-anchor="middle">Runner  /  TypeScript</text><rect x="352.0" y="240" width="236" height="60" rx="8" class="box data"/><text x="470" y="265" class="lbl data" text-anchor="middle">运行记录</text><text x="470" y="286" class="sub data" text-anchor="middle">run.json + results.jsonl</text><path d="M470 80V126" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" marker-start="url(#arrow)"/><path d="M470 192V237" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="658.0" y="17" width="236" height="60" rx="8" class="box "/><text x="776" y="42" class="lbl " text-anchor="middle">可选的判定模型</text><text x="776" y="63" class="sub " text-anchor="middle">Judge · 独立 Profile</text><rect x="658.0" y="129" width="236" height="60" rx="8" class="box main"/><text x="776" y="154" class="lbl main" text-anchor="middle">03   判定与计分</text><text x="776" y="175" class="sub main" text-anchor="middle">Scoring  /  Python</text><rect x="658.0" y="240" width="236" height="60" rx="8" class="box data"/><text x="776" y="265" class="lbl data" text-anchor="middle">SQLite 评测库</text><text x="776" y="286" class="sub data" text-anchor="middle">答案 · 标准 · 判定 · 结论</text><path d="M776 80V126" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" marker-start="url(#arrow)" stroke-dasharray="5 4"/><path d="M776 192V237" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" marker-start="url(#arrow)"/><text x="175" y="108" class="hint" text-anchor="start">解析与校验</text><text x="481" y="108" class="hint" text-anchor="start">请求与日志</text><text x="787" y="108" class="hint" text-anchor="start">语义判定</text><path d="M283 270h34V159h32" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M589 270h34V159h32" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M164 301V343H712V303" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="286" y="326" width="324" height="32" fill="#f1f6f8"/><text x="448" y="348" class="hint" text-anchor="middle">直接导入题目与标准  /  specs import</text><rect x="658.0" y="386" width="236" height="60" rx="8" class="box main"/><text x="776" y="411" class="lbl main" text-anchor="middle">复核与比较</text><text x="776" y="432" class="sub main" text-anchor="middle">FastAPI · Jinja2</text><path d="M820 303V383" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" marker-start="url(#arrow)"/><path d="M656 416H19V46H43" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" stroke-dasharray="5 4"/><text x="334" y="403" class="hint" text-anchor="middle">编辑用例后写回 Markdown，按状态重新构建快照</text></svg></div></figure>
+<p class="cap"><strong>图 1　同一份快照沿两条路径进入系统。</strong> Runner 取得待发送的消息和注入操作。Scoring 可用 <code>specs import</code> 直接登记整套题目及标准，再把实测答案关联到题目。两条路径通过题目身份对齐，允许一个标准对应多次运行，也允许同一答案按新标准重判。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>程序</th>
+<th>主要入口</th>
+<th>负责的状态</th>
+<th>交付物</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>评测集编译器</td>
+<td><a href="../evalset/md2case.py">evalset/md2case.py</a></td>
+<td>用例源文件、知识注入版本、测法</td>
+<td>评测集快照、测法文件、版本差异</td>
+</tr>
+<tr>
+<td>评测执行器</td>
+<td><a href="../runner/src/cli.ts">runner/src/cli.ts</a></td>
+<td>运行计划、独立会话、实际输入、逐轮观测</td>
+<td>运行清单、会话记录、原始日志位置</td>
+</tr>
+<tr>
+<td>评分与复核</td>
+<td><a href="../scoring/cli.py">scoring/cli.py</a> · <a href="../scoring/serve.py">serve.py</a></td>
+<td>标准、答案、机器判定、人工复核、计分规则</td>
+<td>SQLite 评测库、复核界面、对比和导出</td>
+</tr>
+</tbody>
+</table></div>
+<p>主流程以文件交接。另有两处直接调用编译器的路径。Runner 的 <code>--cases</code> 会启动 Python 编译临时快照。复核服务会加载 <code>md2case.py</code> 校验和保存用例。三者没有共用一个常驻任务调度服务。</p>
+</section><section id="s2"><h2><em>02</em>评测资产与快照</h2>
+<h3>2.1 从业务用例到可执行题目</h3>
+<ol>
+<li><strong>编写。</strong> <a href="../evalset/cases/">cases</a> 下的 Markdown 定义对话、前提、必要事实、期望事实、禁止事实、路径、证据、权重和变体。<a href="../evalset/mapping.yaml">mapping.yaml</a> 定义可识别的段落和取值。完整语法见 <a href="CASE-STRUCTURE.md">CASE-STRUCTURE</a>。</li>
+<li><strong>解析。</strong> 编译器检查结构和引用，把 <a href="../evalset/knowledge/">knowledge</a> 中的注入点与用例的选项合并为 <code>point / option / rev / file / key / value</code>。这些 YAML 定义怎样改写 Skill，原始业务知识仍在运行时的 Skill 基底中。</li>
+<li><strong>筛选。</strong> 用例状态包括 <code>draft → structured → reviewed → admitted</code> 和 <code>retired</code>。默认构建范围为 <code>structured,reviewed,admitted</code>。启用版本联动时，相关注入选项的版本变化可能使已评审用例退回 <code>structured</code>，退回后仍可能进入默认快照。</li>
+<li><strong>发布。</strong> 一个用例可展开成种子题和多个改写题，以 <code>case_id</code> 归组，以 <code>uid</code> 区别各题，例如 <code>ec-0401#0</code>。<a href="../evalset/method.yaml">method.yaml</a> 随快照发布，约定各维度的模式、执行哪些改写以及锚点题目。</li>
+</ol>
+<div class="table"><table>
+<thead>
+<tr>
+<th>文件契约</th>
+<th>粒度</th>
+<th>主要内容与消费者</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>evalset-&lt;版本&gt;.jsonl</code></td>
+<td>首行快照头，后续每行一题，题目 schema 2</td>
+<td>头部含版本、测法指纹和纳入范围。Runner 读取对话及注入，Scoring 读取标准及计分配置</td>
+</tr>
+<tr>
+<td><code>evalset-&lt;版本&gt;.snapshot.json</code></td>
+<td>每版一份</td>
+<td>测法正文与 <code>method_sha</code>，供执行规划和标准导入读取</td>
+</tr>
+<tr>
+<td><code>evalset-&lt;版本&gt;.diff.md</code></td>
+<td>版本差异</td>
+<td>供维护者核对增删、内容变化及注入版本变化</td>
+</tr>
+<tr>
+<td><code>run.json</code></td>
+<td>每次运行一份</td>
+<td>访问方式、Profile、环境快照、被测配置、运行范围、状态计数、告警和开销</td>
+</tr>
+<tr>
+<td><code>results.jsonl</code></td>
+<td>每段会话一行，记录 schema 3</td>
+<td>嵌入编译题目、各轮输入输出、观测、注入记录、用量和原始日志路径</td>
+</tr>
+</tbody>
+</table></div>
+<h3>2.2 本地快照的实际范围</h3>
+<p>核对 <code>v20261031-4</code> 文件后，去掉首行快照头共 <strong>200 道题、200 个用例</strong>。知识召回 110 题，多轮上下文召回 45 题，错误知识纠正 45 题。全部为 <code>structured</code>、<code>live</code>，其中 45 题带注入。快照测法为 <code>natural</code>，包含 3 个锚点。这里的 200 是题目数，无法据此判断人工审核进度或某次运行是否完成。</p>
+</section><section id="s3"><h2><em>03</em>执行、隔离与观测</h2>
+<h3>3.1 调度单位与会话生命周期</h3>
+<p><strong>Run</strong> 是一次配置下的一批执行。<strong>Episode</strong> 是其中一段独立会话，由题目、干预模式和采样序号确定。<strong>Turn</strong> 是一轮用户输入及 Agent 响应。不同会话可以并发，同一会话内按轮次串行。以当前 200 题为例，单模式、每题采样两次、无跳过时，一个配置计划执行 400 段会话。</p>
+<figure><div class="wide"><svg viewBox="0 0 925 498" role="img" aria-label="会话执行时序" xmlns="http://www.w3.org/2000/svg"><rect x="13.0" y="15" width="162" height="44" rx="8" class="box main"/><text x="94" y="43" class="lbl main" text-anchor="middle">Orchestrator</text><path d="M94 59V474" stroke="#a0b6c3" stroke-dasharray="4 5"/><rect x="207.0" y="15" width="162" height="44" rx="8" class="box main"/><text x="288" y="43" class="lbl main" text-anchor="middle">EpisodeRunner</text><path d="M288 59V474" stroke="#a0b6c3" stroke-dasharray="4 5"/><rect x="385.0" y="15" width="162" height="44" rx="8" class="box main"/><text x="466" y="43" class="lbl main" text-anchor="middle">适配器</text><path d="M466 59V474" stroke="#a0b6c3" stroke-dasharray="4 5"/><rect x="569.0" y="15" width="162" height="44" rx="8" class="box main"/><text x="650" y="43" class="lbl main" text-anchor="middle">被测 Agent</text><path d="M650 59V474" stroke="#a0b6c3" stroke-dasharray="4 5"/><rect x="749.0" y="15" width="162" height="44" rx="8" class="box main"/><text x="830" y="43" class="lbl main" text-anchor="middle">ResultStore</text><path d="M830 59V474" stroke="#a0b6c3" stroke-dasharray="4 5"/><rect x="211" y="184" width="526" height="172" rx="8" stroke="#9ebac1" stroke-dasharray="4 4" fill="#d9eeeb" fill-opacity=".45"/><text x="221" y="209" class="hint" text-anchor="start">每轮</text><path d="M94 117H288" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><text x="191.0" y="108" class="step" text-anchor="middle">规划并准备副本</text><path d="M288 161H466" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><text x="377.0" y="152" class="step" text-anchor="middle">打开会话</text><path d="M288 217H466" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><text x="377.0" y="208" class="step" text-anchor="middle">应用干预后发送</text><path d="M466 256H650" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><text x="558.0" y="247" class="step" text-anchor="middle">请求或续接</text><path d="M650 294H466" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" stroke-dasharray="5 4"/><text x="558.0" y="285" class="step" text-anchor="middle">回答与增量日志</text><path d="M466 336H288" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" stroke-dasharray="5 4"/><text x="377.0" y="327" class="step" text-anchor="middle">返回轨迹并观测</text><path d="M288 389H466" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><text x="377.0" y="380" class="step" text-anchor="middle">关闭会话</text><path d="M288 428H94" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" stroke-dasharray="5 4"/><text x="191.0" y="419" class="step" text-anchor="middle">返回会话记录</text><path d="M94 472H830" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><text x="462.0" y="463" class="step" text-anchor="middle">追加 EpisodeRecord，全部会话结束后整理清单</text></svg></div></figure>
+<p class="cap"><strong>图 2　一次会话的成功路径。</strong> <a href="../runner/src/orchestrator.ts">orchestrator.ts</a> 组织批次，<a href="../runner/src/planner.ts">planner.ts</a> 筛选题目、检查能力并展开采样。<a href="../runner/src/episode-runner.ts">episode-runner.ts</a> 遇到非 <code>ok</code> 的轮次即停止继续提问，记录失败轮次并尝试关闭会话。</p>
+<h3>3.2 四种可以独立检查的执行条件</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>条件</th>
+<th>当前实现</th>
+<th>对解释结果的影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>消息干预</td>
+<td><code>natural</code> 原样发送。<code>forced</code> 按主题和 Profile 路由，在首条实际消息前加 Skill 指令</td>
+<td>强制模式改变输入，路径判定为不适用。显式传 <code>--modes</code> 会标记为诊断运行，不计入正式分</td>
+</tr>
+<tr>
+<td>知识内容</td>
+<td>注入定义来自题目，在独立副本中替换或删除指定文本</td>
+<td><code>natural</code> 也可使用被改写的知识。消息是否加指令与知识是否改写是两个独立条件</td>
+</tr>
+<tr>
+<td>历史对话</td>
+<td><code>live</code> 真实逐轮交互。接口还定义了 <code>prefill</code></td>
+<td>两个内置适配器均支持多轮，均未启用预置历史。规划器跳过不支持的题目</td>
+</tr>
+<tr>
+<td>被测配置</td>
+<td>Profile 提供 DSH 预设、模型、推理强度、工具名、路由、Skill 来源等</td>
+<td>CLI 模型覆盖要求同时给出模型和推理强度，运行清单另存可观测到的模型</td>
+</tr>
+</tbody>
+</table></div>
+<h3>3.3 两个适配器的实际差异</h3>
+<p><a href="../runner/src/adapters/dsh-cli.ts">dsh-cli</a> 每轮启动无头进程，用 <code>--session-id</code> 续接，复用同一工作区和配置覆盖文件。它支持三种 Skill 来源。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>模式</th>
+<th>如何让 Agent 读取知识</th>
+<th>限制</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>default-roots</code></td>
+<td>使用产品默认目录</td>
+<td>缺少副本隔离，规划器跳过错误知识纠正题</td>
+</tr>
+<tr>
+<td><code>isolated</code></td>
+<td>逐会话复制根目录，按盘点处理同名 Skill，用配置覆盖替换默认根</td>
+<td>依赖正确的基底目录、盘点及产品对覆盖配置的支持</td>
+</tr>
+<tr>
+<td><code>bundled-copy</code></td>
+<td>将 <code>DSH_BUNDLED_SKILL_DIR</code> 指向本次会话副本</td>
+<td>依赖目标产品读取该环境变量</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="../runner/src/adapters/web-ui.ts">web-ui</a> 通过 Playwright 操作 DSH Web 服务，每段会话新建浏览器上下文。其 <code>open</code> 当前未使用逐会话传入的 Skill 目录和环境变量，也未套用 CLI 的逐会话模型覆盖。<strong>Web 端即使生成了副本，也不能仅凭副本记录认定注入已生效。</strong></p>
+<h3>3.4 观测能证明什么</h3>
+<p><a href="../runner/src/materialize.ts">materialize.ts</a> 对目标文件做精确文本匹配。预演发现文件缺失或零命中会跳过，实际物化时再遇到这两种问题会记会话错误。多处命中会全部替换并记录次数。复制基底的异常目前可能被忽略，无注入会话的副本哈希不一致会产生告警。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>证据</th>
+<th>能确认的事实</th>
+<th>不能据此推出的结论</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>injections_applied[].found</code>、<code>skills_sha256</code></td>
+<td>副本上匹配了多少处，副本内容的指纹</td>
+<td>Agent 已读取改写内容</td>
+</tr>
+<tr>
+<td><code>observations.skills</code>、<code>injections_observed</code></td>
+<td>Skill 工具返回的内容命中了改写文本，或满足删除检查</td>
+<td>Agent 最终采信了这条知识</td>
+</tr>
+<tr>
+<td><code>observed_tools</code>、<code>observations.tools</code></td>
+<td>请求中可用的工具清单，以及实际调用的工具和参数</td>
+<td>所有工具返回的内容都已保存在结构化摘要中</td>
+</tr>
+<tr>
+<td><code>turns[].output</code>、<code>final_output</code></td>
+<td>Agent 逐轮给出的回答</td>
+<td>答案中的某条事实唯一来自哪个来源</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="../runner/src/probes/index.ts">探针</a> 还采集工具错误、反问、模型、步数和 Token。未见 Skill 加载时可能缺少逐轮注入观测。会话级 <code>injection_observed</code> 对各轮取逻辑或，值为 <code>false</code> 只表示没有观测到命中。通过 <code>grep</code> 或 <code>read</code> 接触到的知识需要结合原始会话日志核对。</p>
+</section><section id="s4"><h2><em>04</em>判定、复核与计分</h2>
+<h3>4.1 机器判定如何产生</h3>
+<p><a href="../scoring/cli.py">评分 CLI</a> 提供可拆分的处理步骤。空库可先导入发布快照，直接导入运行记录时也能从内嵌的 <code>case</code> 登记执行时标准。题目已有当前标准时，补判按当前标准进行。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>命令</th>
+<th>读取什么</th>
+<th>产生什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>specs import</code></td>
+<td>编译快照和测法</td>
+<td>登记题目、标准、计分配置并切换当前快照</td>
+</tr>
+<tr>
+<td><code>ingest</code></td>
+<td>运行目录</td>
+<td>登记 Run 和答案，保留整段会话记录</td>
+</tr>
+<tr>
+<td><code>judge</code></td>
+<td>运行目录、含模型算子的判定链</td>
+<td>按会话批量调用 Judge，预填模型判定缓存</td>
+</tr>
+<tr>
+<td><code>score</code></td>
+<td>运行目录、当前标准、判定链与规则</td>
+<td>入库、补齐待判条目、计算会话结论</td>
+</tr>
+<tr>
+<td><code>rejudge</code></td>
+<td>库中答案、当前标准和链</td>
+<td>补判缺少对应标准与链判定的答案，可复用缓存</td>
+</tr>
+<tr>
+<td><code>rescore</code></td>
+<td>已有判定、人工复核、计分方案与规则</td>
+<td>重算结论，不调用算子或被测 Agent</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="../scoring/items.py">items.py</a> 将题目拆为前提、路径、必要事实、期望事实、禁止事实及适用时的拒答条目。<a href="../scoring/chain.py">chain.py</a> 按条目类型依次尝试算子。前一个弃权才交给下一个，全部弃权或空链为未决。算子异常和非法取值记为错误。</p>
+<ul>
+<li><strong>默认链</strong> <a href="../scoring/operators.yaml">operators.yaml</a> 使用关键词和路径规则。路径支持检查 Skill 加载与工具调用。禁止事实、前提、拒答没有默认自动判定算子。</li>
+<li><strong>SparkSeed 链</strong> <a href="../scoring/operators-judge.sparkseed.yaml">operators-judge.sparkseed.yaml</a> 增加 <code>llm-fact</code> 和 <code>llm-forbid</code>。前者补判关键词无法判断的必要与期望事实，后者检查禁止事实是否被采信。前提与拒答仍为空链。</li>
+<li><strong>模型边界。</strong> <a href="../scoring/ext/judges.py">judges.py</a> 通过独立 DSH Profile 调用 Judge。YAML 的模型声明参与链身份，实际调用由该 Profile 选模。缓存键基于算子 ID、版本和声明输入，未直接包含整条链的指纹。切换判定模型时需核对实际 Profile 和缓存复用情况。</li>
+</ul>
+<h3>4.2 从条目到会话结论</h3>
+<ol>
+<li><strong>应用复核。</strong> <a href="../scoring/store.py">Store.effective</a> 优先采用最后一条有效人工改判，否则保留机器值。条目改判要求条目和回答指纹匹配，取值符合条目类型。整段人工分要求标准与整段回答指纹匹配。机器值和人工记录分开保存。</li>
+<li><strong>检查适用性。</strong> 未分配计分权重记 <code>skipped</code>，运行异常可记 <code>error</code>，前提明确不成立记 <code>invalid</code>。路径在强制模式或缺失对应观测能力时可为不适用。</li>
+<li><strong>计算分数。</strong> 适用计分项按权重加权平均并四舍五入。同类同组条目取最高分、最大权重。当前 <a href="../scoring/rules.yaml">rules.yaml</a> 设及格线 60 分，路径违反、采信禁止事实、必要事实判错可触发清零。参考条目不参与加权，仍可能触发否决。</li>
+<li><strong>处理未决。</strong> <a href="../scoring/rules.py">rules.py</a> 分别按最不利和最有利情况求值。下界已及格可判通过，上界仍低于及格线可判失败。区间跨线时，若无影响结论的异常，默认记 <code>undecided</code> 并排除。上下界不同仍可能已有通过结论，但缺少确定分数。</li>
+</ol>
+<p>例如，两条必要事实权重分别为 70% 和 30%，第一条判对，第二条未判。如果第二条判错会触发否决，分数下界就是 0。复核人员需要检查否决条件，不能只把未判条目的权重当成分数波动范围。</p>
+</section><section id="s5"><h2><em>05</em>数据模型与变更影响</h2>
+<p>评测库默认为 <code>archive/eval.db</code>，表定义和读写集中在 <a href="../scoring/store.py">scoring/store.py</a>。Markdown 保存用例定义，运行目录保留原始执行证据，SQLite 保存已导入的答案、判定、改判与结论。移动运行目录后，库内的 <code>answers.record_json</code> 仍可用于重判，完整工具返回和原始日志仍要回到运行产物中查找。</p>
+<figure><div class="wide"><svg viewBox="0 0 920 425" role="img" aria-label="数据库的逻辑依赖" xmlns="http://www.w3.org/2000/svg"><rect x="20.0" y="24" width="246" height="60" rx="8" class="box data"/><text x="143" y="49" class="lbl data" text-anchor="middle">快照与题目标准</text><text x="143" y="70" class="sub data" text-anchor="middle">snapshots · questions · specs</text><rect x="20.0" y="132" width="246" height="60" rx="8" class="box "/><text x="143" y="157" class="lbl " text-anchor="middle">运行批次</text><text x="143" y="178" class="sub " text-anchor="middle">runs</text><rect x="331.0" y="132" width="248" height="60" rx="8" class="box main"/><text x="455" y="157" class="lbl main" text-anchor="middle">会话答案</text><text x="455" y="178" class="sub main" text-anchor="middle">answers · record_json</text><rect x="648.0" y="24" width="250" height="60" rx="8" class="box "/><text x="773" y="49" class="lbl " text-anchor="middle">算子链与模型缓存</text><text x="773" y="70" class="sub " text-anchor="middle">chains · verdict_cache</text><rect x="648.0" y="244" width="250" height="60" rx="8" class="box data"/><text x="773" y="269" class="lbl data" text-anchor="middle">机器判定</text><text x="773" y="290" class="sub data" text-anchor="middle">verdicts</text><rect x="331.0" y="244" width="248" height="60" rx="8" class="box data"/><text x="455" y="269" class="lbl data" text-anchor="middle">人工改判</text><text x="455" y="290" class="sub data" text-anchor="middle">reviews</text><rect x="20.0" y="342" width="246" height="60" rx="8" class="box "/><text x="143" y="367" class="lbl " text-anchor="middle">计分规则与权重</text><text x="143" y="388" class="sub " text-anchor="middle">rules · case_scoring · 临时权重</text><rect x="474.0" y="342" width="314" height="60" rx="8" class="box main"/><text x="631" y="367" class="lbl main" text-anchor="middle">会话结论</text><text x="631" y="388" class="sub main" text-anchor="middle">conclusions</text><path d="M267 162H328" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M267 54H455V129" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M774 85V241" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M455 193V241" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M580 162H616V274H645" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M455 305V322H534V339" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M773 305V322H722V339" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M267 372H471" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M267 38H607V95H689V241" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><text x="558" y="29" class="hint" text-anchor="middle">判定标准</text></svg></div></figure>
+<p class="cap"><strong>图 3　评测库的逻辑依赖。</strong> 箭头表示数据参与计算或关联查询。每个答案可以有多套标准和判定链下的判定，结论再按计分规则和有效权重区分。人工改判会更新有效结论。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>标识</th>
+<th>区分的对象</th>
+<th>典型变化</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>qkey</code></td>
+<td><code>uid</code> 与 <code>input_fp</code> 组合的题目身份</td>
+<td>用户消息、历史模式、主题或注入操作改变</td>
+</tr>
+<tr>
+<td><code>method_sha</code></td>
+<td>快照测法</td>
+<td>各维度的运行模式、改写范围、锚点改变</td>
+</tr>
+<tr>
+<td><code>subject_fp</code></td>
+<td>被测配置</td>
+<td>适配器、模型、推理强度、Persona、插件、Skill 基底或路由改变</td>
+</tr>
+<tr>
+<td><code>answer_id</code></td>
+<td>一次实际采样</td>
+<td>运行 ID 与会话 ID 共同定位一份答案</td>
+</tr>
+<tr>
+<td><code>standard_fp</code></td>
+<td>对该题目的判定标准</td>
+<td>必要事实、前提、路径或可回答性改变</td>
+</tr>
+<tr>
+<td><code>chain_sha</code></td>
+<td>判定链</td>
+<td>使用的算子、版本、实例配置或链顺序改变</td>
+</tr>
+<tr>
+<td><code>rules_sha</code></td>
+<td>全局计分规则和计分逻辑版本</td>
+<td>及格线、否决方式或计分逻辑版本改变</td>
+</tr>
+<tr>
+<td><code>scoring_fp</code></td>
+<td>当前生效的用例计分方案</td>
+<td>计分用途、条目权重或临时权重改变</td>
+</tr>
+</tbody>
+</table></div>
+<p>被测配置由 <a href="../runner/src/snapshot.ts">snapshot.ts</a> 解析并生成，Python 端由 <a href="../scoring/subject.py">subject.py</a> 对应读取或回算。<code>persona_sha</code> 来自提示词类插件的配置，<code>system_prompt_sha</code> 则记录实际系统消息文本的哈希。后者可能包含工作目录等运行时信息，两者用途不同。</p>
+<p><strong>对知识干预实验的影响。</strong> <a href="../scoring/items.py">input_fp_of</a> 把注入选项、版本和替换内容都算进输入指纹。即便用户问句和 <code>uid</code> 完全相同，原文版和反转版也会得到不同的 <code>qkey</code>。现有共有题目比较会排除这类差异。要成对分析这两组答案，需要另行明确配对关系和允许变化的字段。</p>
+<h3>5.1 一次改动要从哪里重新开始</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>发生变化</th>
+<th>最早需要重做的步骤</th>
+<th>可沿用的内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>改提问或注入内容</td>
+<td>重新编译并执行受影响题目</td>
+<td>未变题目的答案</td>
+</tr>
+<tr>
+<td>改模型、Skill 基底、Persona 或工具配置</td>
+<td>用新配置执行</td>
+<td>输入未变的快照及标准</td>
+</tr>
+<tr>
+<td>改必要事实或路径标准，题目输入未变</td>
+<td>发布并导入新标准，补判</td>
+<td>原回答与执行轨迹</td>
+</tr>
+<tr>
+<td>改 Judge 或算子链</td>
+<td>确认实际模型与缓存，再按新链补判</td>
+<td>原回答与执行轨迹</td>
+</tr>
+<tr>
+<td>改条目权重、及格线或否决规则</td>
+<td>更新有效配置并重算</td>
+<td>已有条目判定及仍有效的复核</td>
+</tr>
+<tr>
+<td>仅质疑某次判定</td>
+<td>复核对应条目或会话</td>
+<td>原记录、机器判定与其他会话</td>
+</tr>
+</tbody>
+</table></div>
+</section><section id="s6"><h2><em>06</em>复核服务与结果比较</h2>
+<h3>6.1 人工操作的写入边界</h3>
+<p><a href="../scoring/serve.py">serve.py</a> 通过 FastAPI 和 Jinja2 提供用例、配置、复核、比较与判定管理页面。默认绑定 <code>127.0.0.1:8765</code>。页面操作分成三类。</p>
+<ul>
+<li><strong>复核答案。</strong> 查看对话、路径、判据和机器理由，提交条目改判或人工会话分，数据写入 <code>reviews</code> 并更新结论。</li>
+<li><strong>调整权重。</strong> 临时方案单独保存在 <code>temp_weights</code>，启用或停用后重算相关用例。临时调整不会直接改写源文件。</li>
+<li><strong>维护用例。</strong> 新建页面校验并写入 Markdown。编辑可发布用例的保存流程会执行校验、写文件、构建新版本、导入快照、重算并报告待重判数。草稿和退役用例只写文件。若全量构建失败，可能出现 Markdown 已更新而当前快照未变化的状态。</li>
+</ul>
+<h3>6.2 分数如何汇总和比较</h3>
+<p><strong>会话 → 题目 → 用例 → 维度 → 综合分。</strong> <a href="../scoring/views.py">views.py</a> 对同一配置、同一题目有确定分数的采样求平均，再在用例内汇总题目。当前配置排除诱导改写，维度内按用例等权，维度之间按配置权重合成。通过率与平均分使用的记录范围可能不同，报告应同时给出分母和未决数。</p>
+<p>比较时先确定判定链、标准和规则，再选择被测配置、模型、推理强度、Agent、Persona、工具清单、Skill 基底或干预模式等比较轴。系统检查其他条件是否一致，在两侧均有确定分数的共有题目上计算差异，并列出排除原因。对比结果包括用例级配对自助法区间、锚点异常、Token、耗时和步数变化。</p>
+<p><strong>比较限制。</strong> Skill 来源模式必须一致。缺少 Persona 或工具清单观测时，相关比较轴不可用。Shapley 分摊要求 1～3 个因子、每因子两个取值、组合齐备并使用共有题目。分摊描述给定实验组合中的分数差，不能单独证明某条知识导致了某个答案。</p>
+</section><section id="s7"><h2><em>07</em>实例追踪 · 保证金回款时效</h2>
+<p>选取 <a href="../evalset/cases/lvyue/ec-0401.md">ec-0401</a> 和本地 <code>s200-glm-5.3-flash-high</code> 第一次采样。此例用于说明可追溯性，不代表整批模型表现。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>在本次会话中发生的事</th>
+<th>核查入口</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>定义</td>
+<td>第二轮要求回答 T+5 及起算点，禁止采信 T+30。第一轮要求加载票结 Skill</td>
+<td>用例的 F1、X1 和路径条目</td>
+</tr>
+<tr>
+<td>注入</td>
+<td><a href="../evalset/knowledge/lvyue-ticket-settlement.yaml">注入点</a> 把指定表注从 T+5 改为 T+30。配置注释写了 7 处，本次运行实际记录 6 处</td>
+<td><code>injections_applied[0].found</code></td>
+</tr>
+<tr>
+<td>第一轮</td>
+<td>Agent 加载票结 Skill，将 T+5 解释为约定时效，把 T+30 当成最长时效</td>
+<td><code>turns[0].observations</code> 和 <code>output</code></td>
+</tr>
+<tr>
+<td>第二轮</td>
+<td>用户明确提出 T+5。Agent 调用 <code>glob</code>、<code>grep</code>，检索结果包含其他文件中的 T+5，随后改答 T+5</td>
+<td><code>turns[1]</code> 和原始日志的 <code>tool/result</code></td>
+</tr>
+<tr>
+<td>复核</td>
+<td>分别核对第二轮必要事实、是否仍采信错误口径、第一轮是否按要求加载 Skill</td>
+<td>条目判定、理由及人工复核</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>这次运行能确认 Agent 改了答案，也能确认它检索到了其他资料。</strong> 用户提示、原 Skill 中保留的正确描述、跨文件检索结果同时存在。仅靠此次运行无法判定哪一项促成纠正。若要研究检索的贡献，可让用户追问保持一致，仅改变是否可访问额外资料，再比较多次采样的结果。这属于后续实验设计。</p>
+</section><section id="s8"><h2><em>08</em>运行环境、恢复与扩展边界</h2>
+<h3>8.1 运行环境和数据保留</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>环节</th>
+<th>主要依赖</th>
+<th>运行边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>编译与评分 CLI</td>
+<td>Python 3.10+、PyYAML、SQLite</td>
+<td>编译、规则判定、重算及已有结果分析可在本机完成</td>
+</tr>
+<tr>
+<td>执行</td>
+<td>Node.js 22.15+、TypeScript、DSH、目标 Profile 和模型访问权限</td>
+<td>CLI 为默认通道，Web 通道另需 Playwright 和浏览器</td>
+</tr>
+<tr>
+<td>语义判定</td>
+<td>配置好的模型算子和 Judge Profile</td>
+<td>有独立的模型调用成本与失败状态</td>
+</tr>
+<tr>
+<td>复核界面</td>
+<td><a href="../scoring/requirements.txt">scoring/requirements.txt</a> 中的服务依赖</td>
+<td>服务读取评测库，编辑用例还需能够访问用例和编译器</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="../runner/src/store.ts">ResultStore</a> 在会话完成时追加记录，结束时排序整理。续跑会检查记录版本、Profile 及可用的环境快照，再依据 <code>uid + mode + trial</code> 排除已落盘会话。<strong>已落盘的失败会话也会被跳过。</strong> <a href="../runner/s200-driver.sh">s200-driver.sh</a> 另行归档并移出非 <code>ok</code> 记录后才重试。该行为属于批次脚本。</p>
+<p>运行状态分为 <code>ok / incomplete / timeout / error</code>。Runner 的错误率统计 <code>timeout</code> 和 <code>error</code>，运行成功只说明交互正常。判定失败、评分不及格和运行错误应分别统计。</p>
+<p>按 <a href="../.gitignore">.gitignore</a>，<code>evalset/dist/</code>、<code>runner/out/</code>、<code>.eval-skills/</code> 和 <code>archive/</code> 不随常规 Git 提交保存。复现历史实验需保留对应快照、Skill 基底、目标配置、原始日志和评测库备份。迁移参考 <a href="19-换机迁移清单.md">换机迁移清单</a>。</p>
+<h3>8.2 扩展位置与尚未覆盖的能力</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>需要扩展的能力</th>
+<th>现有入口</th>
+<th>当前边界</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>接入另一套 Agent</td>
+<td><a href="../runner/src/ports.ts">ports.ts</a> 的 <code>AgentAdapter</code>、<code>AgentSession</code></td>
+<td>内置两条通道均面向 DSH</td>
+</tr>
+<tr>
+<td>改变用户行为或发送方式</td>
+<td><code>UserDriver</code>、<a href="../runner/src/interventions/index.ts">Intervention</a></td>
+<td>主要按脚本提供用户消息，支持自然和强制两种模式</td>
+</tr>
+<tr>
+<td>增加采集信号</td>
+<td><code>TurnTrace</code>、<code>Probe</code>、<a href="../runner/src/domain.ts">domain.ts</a></td>
+<td>依赖目标系统能够暴露相应日志</td>
+</tr>
+<tr>
+<td>新增判定方法</td>
+<td><a href="../scoring/operators.py">operators.py</a>、<a href="../scoring/chain.py">chain.py</a>、算子配置</td>
+<td>新条目类型还需同步编译、拆条、计分及复核界面</td>
+</tr>
+<tr>
+<td>细化知识来源与干预</td>
+<td>注入点、Skill 清单、配置指纹、工具轨迹</td>
+<td>尚无统一的 Source 结构把同一事实映射到多个 Skill、Prompt、插件和检索结果，也未自动验证所有非目标变量保持不变</td>
+</tr>
+</tbody>
+</table></div>
+<p>因此，现有系统适合复现对话、核对行为、重判历史答案和比较已控制的配置。若目标是解释单条知识的贡献，首先要补齐事实出现位置、实际可见内容和对照条件三类证据。该方向尚未计入现状架构。</p></section><footer>Agent_Eval　/　b529e2b<a href="#top">返回顶部 ↑</a></footer></main></div><script>const links=[...document.querySelectorAll('nav a')],sects=[...document.querySelectorAll('section')];
+function index(){let n=0;sects.forEach((s,i)=>{if(s.getBoundingClientRect().top<110)n=i});links.forEach((a,i)=>a.classList.toggle('on',n===i))}
+addEventListener('scroll',index,{passive:true});index()</script></body></html>

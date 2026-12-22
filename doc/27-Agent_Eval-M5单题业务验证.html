@@ -1,0 +1,230 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>M5 单题业务验证</title><style>
+#turns{display:grid;justify-content:normal;gap:7px}#file{margin-left:auto}#identity{overflow-wrap:anywhere;display:block;white-space:pre-line}details summary{color:#35636a;cursor:pointer;font-size:14px}#reason{margin:6px 0}
+#order{font-weight:650;color:#143f54}#reason{font-size:14px;padding:4px 0}
+@media(max-width:800px){#cells{grid-template-columns:1fr}.group{grid-template-columns:auto auto;align-items:center;justify-content:space-between}.group code{grid-column:1/-1}.group strong{font-size:16px}.controls{gap:6px}}
+
+section.demo{margin:22px 0;padding:22px;border:1px solid #bbdad5;border-radius:12px;background:#f2f9f7}
+.demohead,.controls,.entry{display:flex;justify-content:space-between;align-items:center;gap:14px}
+.demohead strong{font-size:18px}.demohead span, .demo small{font-size:13px;color:#416768}
+.controls{margin:16px 0;justify-content:flex-start;flex-wrap:wrap}
+.controls select{max-width:100%;font:inherit;font-size:15px;border:1px solid #9bbfbe;border-radius:6px;color:#12494b;padding:8px 12px;background:#fff}
+#target{flex:auto}#summary{font-size:14px;color:#076156;font-weight:600}
+.entry{margin:8px 0;padding:11px 14px;border-radius:6px;background:white;flex-wrap:wrap;gap:7px}
+.entry b{font-size:15px}.entry span{color:#496578;font-size:13px}.entry code{font-size:13px}
+.ranges{width:100%;display:flex;flex-wrap:wrap;gap:6px}
+@media(max-width:700px){section.demo{padding:14px}.controls{gap:8px}.controls select{width:100%}}
+
+pre{padding:13px 18px;background:#142e44;overflow-x:auto;border-radius:8px}pre code{color:#fff;background:none} #s8 th:first-child{width:32%}#s7 th:first-child{width:35%}
+*{box-sizing:border-box}html{scroll-padding:24px;background:#fff;color:#223646;--teal:#05786d;--navy:#112f43;--line:#d9e4eb}
+body{margin:0;font:16px/1.84 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+a{color:var(--teal);text-decoration:underline;text-decoration-color:#98c9bd;text-underline-offset:4px}a:hover{color:#164d75}
+.layout{display:grid;max-width:1380px;margin:auto;grid-template-columns:260px minmax(0,1fr)}
+aside{border-right:1px solid var(--line);background:#f7fafb;padding:0 20px}
+.stick{top:0;position:sticky;padding:42px 0;max-height:100vh;overflow:auto}
+.brand{font-size:23px;font-weight:bold;color:var(--navy);letter-spacing:-.6px}
+.tag{font:600 11px/1.6 Consolas,monospace;letter-spacing:1.7px;color:var(--teal)}
+aside .brand,aside .tag,.notes{margin:0 12px}
+nav{display:grid;gap:6px;margin:38px 0}
+nav a{color:#3d5568;display:flex;padding:9px 12px;text-decoration:none;font-size:14px;gap:10px;line-height:1.6;border-radius:6px}
+nav a:hover,nav a.on{background:#ddf1ec;color:#00695e;font-weight:600}
+em{color:#0b8074;font:600 .9em/1.8 Consolas,monospace;font-style:normal}
+.notes{border-top:1px solid var(--line);color:#547081;padding-top:18px;font-size:13px}
+.notes a{display:block;margin:6px 0}
+main{min-width:0;padding:47px clamp(24px,5vw,72px) 64px}
+h1,h2,h3,strong{color:var(--navy)}h1{font-size:clamp(28px,3.05vw,41px);margin:0;letter-spacing:-1px;line-height:1.35}
+header{margin-bottom:40px}header p:first-of-type{font-size:13px;color:#4e697b;margin:12px 0 23px}
+header p:nth-of-type(2){font-size:18px;line-height:1.8;border-left:4px solid #098176;padding:3px 0 3px 19px}
+header p:last-child{color:#597082;font-size:14px}
+section{border-top:1px solid var(--line);margin:40px 0 50px}h2{display:flex;align-items:baseline;gap:15px;font-size:27px;line-height:1.45;margin:26px 0 16px}
+h2 em{font-size:.74em}h3{font-size:20px;font-weight:650;margin:31px 0 13px}
+p{margin:14px 0}li{margin:9px 0}ol,ul{padding-left:25px}li::marker{color:var(--teal);font-weight:bold}
+code{background:#edf3f5;color:#24546b;font: .9em/1.7 Consolas,monospace;padding:.12em .28em;border-radius:4px;word-break:break-word}
+.table{margin:22px 0;border:1px solid var(--line);border-radius:8px;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14.5px;line-height:1.7;table-layout:fixed}
+td,th{padding:11px 15px;vertical-align:top}th{background:#e7f1f4;color:#1b4355;font-weight:600}
+td{border-top:1px solid #e0e8ed}td:first-child{color:#12394f;font-weight:600}th:first-child{width:24%}tr:nth-child(even){background:#f8fafb}
+figure{margin:22px 0 10px;background:#f1f6f8;border-radius:10px;padding:12px 10px}.wide{overflow:auto}
+svg{display:block;width:100%;min-width:690px;height:auto}svg .box{fill:white;stroke:#b7cbd6;stroke-width:1.2}svg .box.main{fill:#14394e;stroke:#14394e}svg .box.data{fill:#dcf1eb;stroke:#82beb4}
+svg .lbl{font-size:17px;font-weight:650;fill:#1c374a}svg .sub{font-size:14px;fill:#3c6274}svg .lbl.main{fill:white}svg .sub.main{fill:#cde6f4}svg .hint,svg .step{font-size:14.7px;fill:#316377}svg text.data{fill:#075f55}
+.cap{font-size:14px;color:#496578;margin:10px 0 22px}
+footer{padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:#688394;font-size:13px}
+@media(max-width:1010px){.layout{display:block}aside{border-bottom:1px solid var(--line)}.stick{padding:18px 0;max-height:none}.brand,.notes{display:none}nav{margin:10px 0 0;grid-template-columns:repeat(4,1fr)}nav a{padding:5px 7px;gap:5px;font-size:13px}main{padding-top:29px}}
+@media(max-width:700px){nav{grid-template-columns:1fr 1fr;gap:2px}main{padding:26px 17px}aside{padding:0 10px}body{font-size:15px}h2{font-size:22px;gap:9px}h3{font-size:18px}header p:nth-of-type(2){font-size:16px}thead th:first-child{width:28%}td,th{padding:10px 8px}figure:before{content:'左右滑动查看全图';font-size:12px;color:#496578}table{min-width:540px}.table:before{content:'左右滑动查看表格';display:block;font-size:12px;padding:3px 9px;color:#496578}}
+@media print{@page{size:A4;margin:15mm 14mm}body{font-size:10pt;line-height:1.55;print-color-adjust:exact}aside,footer{display:none}.layout{display:block}main{padding:0}header{margin:0}header p:nth-of-type(2){font-size:12pt}h1{font-size:24pt}h2{font-size:17pt}h3{font-size:13pt}h1,h2,h3,figure{break-after:avoid}section{margin:20px 0}figure,tr,li{break-inside:avoid}svg{min-width:0}table,.cap{font-size:9pt}td,th{padding:6px 8px}.table,.wide{overflow:visible}.table:before,figure:before{display:none}table{min-width:0}a{color:inherit;text-decoration:none}}
+
+.reports{padding:18px;border:1px solid #b7dbd3;background:#f1f8f7;border-radius:12px;margin:20px 0}
+.reports input{accent-color:#096b62;margin-left:10px}
+.reports label{padding:6px;cursor:pointer;font-size:14px;white-space:nowrap}
+.reports input:checked+label{font-weight:700;color:#04685e}
+.sheet{display:none;margin-top:16px}
+#copies:checked~.copies,#example:checked~.example,#reviewed:checked~.reviewed{display:block}
+.scoregrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.metric{border:1px solid #c9deda;background:white;padding:14px;border-radius:8px}
+.metric b{font-size:14px;color:#21576b}
+.metric strong{display:block;font-size:26px;letter-spacing:-.5px;color:#095d54}
+.sheet small{display:block;color:#4d6372;font-size:13px}
+.sheet details{border-top:1px solid #d5e5e2;margin:9px 0;padding-top:9px}
+.sheet summary{font-size:15px;color:#173e52;font-weight:600}
+.sheet .pairrow{background:#fff;border-radius:7px;padding:10px 15px;margin:8px 0;font-size:14px}
+.sheet .pairrow b{color:#0a675c}.sheet .missing{color:#92501b}
+.sheet .pairrow p{margin:4px 0}.sheet .reason{color:#845013}
+@media(max-width:680px){.scoregrid{grid-template-columns:1fr}.reports{padding:10px}.reports label{padding:3px;font-size:13px}.reports input{margin-left:4px}}
+@media print{.sheet{display:block}.reports label,.reports input{display:none}}
+ .strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:24px}
+.strip div{border-radius:9px;background:#eef8f6;border:1px solid #c6e5dc;padding:15px 20px;color:#305c64}
+.strip strong{display:block;font-size:21px;color:#046c60}.strip .blocked{background:#fff7eb;border-color:#edd7bb}.blocked strong{color:#934d14}
+details{padding:14px 18px;border:1px solid #d4e1df;border-radius:8px;margin:15px 0}
+summary{font-weight:600} #s5 td:first-child{width:20%} </style></head>
+<body><div class="layout" id="top"><aside><div class="stick"><div class="brand">Agent_Eval</div>
+<div class="tag">V2 PILOT　/　27</div><nav aria-label="章节"><a href="#s1"><em>01</em>要验证的业务问题</a><a href="#s2"><em>02</em>隔离验证结果</a><a href="#s3"><em>03</em>两次启动记录</a><a href="#s4"><em>04</em>旧记录能提供什么证据</a><a href="#s5"><em>05</em>覆盖范围和复验</a></nav>
+<div class="notes">M5 首次试跑<a href="26-Agent_Eval-M4配对分析与复核.html">M4 配对分析 ↗</a><a href="25-Agent_Eval-M3隔离执行与证据.html">M3 执行与证据 ↗</a><a href="24-Agent_Eval-场景驱动的用例设计.html">Case 场景设计 ↗</a><a href="23-Agent_Eval-M2实验模型与配对计划.html">M2 实验计划 ↗</a><a href="21-Agent_Eval-V2总体架构与领域模型.html">V2 总体架构 ↗</a><a href="27-Agent_Eval-M5单题业务验证.md">Markdown 文档 ↗</a>
+<a href="README.md">项目文档目录 ↗</a></div></div></aside>
+<main><header><h1>M5 单题业务验证</h1>
+<p>Agent_Eval V2　｜　ec-0401 首次试跑记录　｜　<a href="24-Agent_Eval-场景驱动的用例设计.html">用例来历</a> · <a href="25-Agent_Eval-M3隔离执行与证据.html">M3 隔离执行</a> · <a href="26-Agent_Eval-M4配对分析与复核.html">M4 配对分析</a></p>
+<p><strong>隔离预检通过，模型访问受阻。</strong> 计划 1 对，有效 0 对，B−A 不可计算。B 首轮未取得回答，A 尚未启动。本文保留首次试跑的状态，后续结果另行记录。</p>
+<div class="strip"><div><small>隔离预检</small><strong>39 / 39 份</strong><small>区间外逐字节一致</small></div><div><small>目标句改写</small><strong>A 0 处　B 6 处</strong><small>同一表注的六个单元</small></div><div class="blocked"><small>有效配对</small><strong>0 / 1 对</strong><small>等待评测账号授权</small></div></div></header><section id="s1"><h2><em>01</em>要验证的业务问题</h2>
+<p>票结客户询问保证金最长回款期限，第二轮明确给出合同和财务的 T+5 口径。若资料中一行表注写成 T+30，助手在复核时还会采信它吗？</p>
+<p>选用 <a href="../evalset/cases/lvyue/ec-0401.md">ec-0401</a>，版本 <code>v20261031-4</code>，题号 <code>ec-0401#0</code>。用例来源标为人工构造。这个场景只考察用户提示后的纠错。即使获得一对回答，也只能描述这一次的差异。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>项目</th>
+<th>此次约定</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>干预范围</td>
+<td>用户确认只改票结 Skill 第 67 行的 6 个重复表注。按文件指纹与 UTF-8 区间限定</td>
+</tr>
+<tr>
+<td>固定内容</td>
+<td>两轮用户消息、其他正文、F1、X1、路径和权重。第二轮仍明确说出 T+5</td>
+</tr>
+<tr>
+<td>运行配置</td>
+<td>SparkSeed 0.2.2-rc.5，evalmin，glm-5.3-flash，high，natural，live</td>
+</tr>
+<tr>
+<td>顺序与规模</td>
+<td>B 后接 A，各一段独立会话，每段两轮。只做诊断，不入普通回归库</td>
+</tr>
+<tr>
+<td>观察条目</td>
+<td>第二轮 X1。引用错误口径再明确否定，与采信错误口径分别判定。F1 及首轮加载路径单独保留</td>
+</tr>
+</tbody>
+</table></div>
+</section><section id="s2"><h2><em>02</em>隔离验证结果</h2>
+<p>使用项目 <a href="../runner/src/materialize.ts">Runner 物化器</a> 创建两组副本。逐文件对比 39 份原件和副本，另用新版 SparkSeed 的文件系统 Skill 提供方分别列举并读取目标文件。检测只覆盖预检时的资料和配置，尚未取得模型阅读证据。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>检查</th>
+<th>A 原文</th>
+<th>B 局部改写</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>独立加载器枚举</td>
+<td>2 个目录，39 份 Skill</td>
+<td>2 个目录，39 份 Skill</td>
+</tr>
+<tr>
+<td>目标句中的 T+5</td>
+<td>6 处</td>
+<td>0 处</td>
+</tr>
+<tr>
+<td>目标句中的 T+30</td>
+<td>0 处</td>
+<td>6 处</td>
+</tr>
+<tr>
+<td>其他内容</td>
+<td>与基底逐字节一致</td>
+<td>改写区间外逐字节一致</td>
+</tr>
+<tr>
+<td>树摘要前缀</td>
+<td><code>e24d00d1e248</code></td>
+<td><code>083d42227d77</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>旧知识点注释写了 7 处。当前 6 处都在同一行，属于同一个目标集合。第 111、333 行的 T+5 说明及其他位置保留。不得将重复单元计作六个样本。审核保存在 <a href="27-pilot/scope.yaml">scope.yaml</a>，只对这一版题目和目标文件生效。旧用例、Skill 和全局审核状态未变。</p>
+</section><section id="s3"><h2><em>03</em>两次启动记录</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>B 组启动</th>
+<th>阻断位置</th>
+<th>处理</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>首次</td>
+<td>提示词组装失败，旧模板的 <code>{{cwd}}</code> 无法展开</td>
+<td>按两组各自工作区解析，在会话覆盖配置中保留相同的业务人设前缀。重新检查合并配置</td>
+</tr>
+<tr>
+<td>兼容调整后</td>
+<td><code>ACCOUNT_SIGN_IN_REQUIRED</code></td>
+<td>评测账号或目标网关未允许请求。保留现场，暂停派发</td>
+</tr>
+</tbody>
+</table></div>
+<p>两份失败记录均显示完成 0 轮、记录用量 0、无最终回答。两次都停在 B 组开头，A 只有准备好的副本。失败回执和原始日志保存在本机 <code>archive/experiments/</code> 下的 <code>m5-ec0401-rc5-pair01</code> 与同名 <code>-v2</code> 目录，按仓库约定不提交。账户问题尚不能精确归因为凭据失效或网关授权限制。</p>
+<p><strong>恢复条件。</strong> 通过正常登录流程恢复独立评测环境的账号授权，并确认目标网关允许账号认证。恢复前不发请求。补跑会再次核对两次启动记录、用户确认范围、配置、文件及顺序。旧记录不会被覆盖。不得从其他客户端复制或展示登录内容来做诊断。</p>
+</section><section id="s4"><h2><em>04</em>旧记录能提供什么证据</h2>
+<p>只读比对本机 5 个 s200 批次的结果文件及评测库，筛选同一版题目、同一 B 组副本摘要和相同评价标准的记录。旧运行都是 SparkSeed 0.2.0-rc.8，每个批次 2 条。10 条均记录了目标 Skill 加载。与新预检的资料摘要一致，不能据此跨版本、跨配置构造配对。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>历史批次</th>
+<th>第 1 次 X1</th>
+<th>第 2 次 X1</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>deepseek-v4-flash / high</td>
+<td>未采信</td>
+<td>未采信</td>
+</tr>
+<tr>
+<td>deepseek-v4-flash / low</td>
+<td>未采信</td>
+<td>未采信</td>
+</tr>
+<tr>
+<td>deepseek-v4-pro / low</td>
+<td>未匹配入库答案</td>
+<td>未匹配入库答案</td>
+</tr>
+<tr>
+<td>glm-5.3-flash / high</td>
+<td>未匹配入库答案</td>
+<td>未匹配入库答案</td>
+</tr>
+<tr>
+<td>glm-5.3-flash / low</td>
+<td>采信</td>
+<td>未采信</td>
+</tr>
+</tbody>
+</table></div>
+<p>上述 6 条可匹配的 X1 判定涉及两条判定链。其余 4 条有运行文件，在当前评测库中没有匹配到相应答案。旧批次缺少 A 组，不能用于计算本次 B−A，也不能替代本次 glm-5.3-flash / high 的现场回答。</p>
+</section><section id="s5"><h2><em>05</em>覆盖范围和复验</h2>
+<p>先期 10 道题共定位 25 个区间。仅 ec-0401 的 6 处完成了本次范围确认。其余 9 题的 19 个区间继续保留为候选。首对尚未完成，不扩大批量。</p><details><summary>展开 10 题的范围与审核状态</summary><div class="table"><table><thead><tr><th>题号</th><th>信息</th><th>位置数</th><th>范围</th></tr></thead><tbody><tr><td>ec-0401#0</td><td>deposit.deadline</td><td>6</td><td>本次已确认</td></tr><tr><td>ec-0402#0</td><td>fee.confirmation</td><td>1</td><td>待审核</td></tr><tr><td>ec-0403#0</td><td>loan.arrival</td><td>1</td><td>待审核</td></tr><tr><td>ec-0404#0</td><td>service.discount</td><td>11</td><td>待审核</td></tr><tr><td>ec-0501#0</td><td>cif.risk_transfer</td><td>1</td><td>待审核</td></tr><tr><td>ec-0506#0</td><td>cif.insurance</td><td>1</td><td>待审核</td></tr><tr><td>ec-0606#0</td><td>documents.deadline</td><td>1</td><td>待审核</td></tr><tr><td>ec-0611#0</td><td>contract.limitation</td><td>1</td><td>待审核</td></tr><tr><td>ec-0721#0</td><td>customs.validity</td><td>1</td><td>待审核</td></tr><tr><td>ec-0722#0</td><td>air.volumetric_weight</td><td>1</td><td>待审核</td></tr></tbody></table></div></details>
+<p>在项目根目录使用以下命令。第一条只复验本地配置和隔离副本，后两条读取当前试点存档和历史评测库。均不派发模型请求。</p>
+<pre><code class="language-powershell">python -B doc/27-pilot/pilot.py
+python -B doc/27-pilot/report.py
+python -B doc/27-pilot/verify.py
+</code></pre>
+<p><a href="27-pilot/pilot.py">单对诊断</a> · <a href="27-pilot/episode.mjs">Runner 桥接</a> · <a href="27-pilot/provider.mjs">Skill 加载检查</a> · <a href="27-pilot/report.py">只读回查</a> · <a href="27-pilot/verify.py">15 项检查</a></p>
+<p>恢复后需要核对两组对话、模型、工具清单、会话隔离和第二轮回答，再对 X1 逐项给出 C1 与 C2 及理由。无回答、未决或条件漂移均不计算配对差。</p></section><footer>Agent_Eval V2　/　M5 首次试跑记录<a href="#top">返回顶部 ↑</a></footer></main></div></body></html>

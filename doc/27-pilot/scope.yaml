@@ -1,0 +1,15 @@
+# 用户确认仅限本版 ec-0401 第 67 行的六个重复表注。文件或用例变化后须重新复核。
+uid: 'ec-0401#0'
+evalset: v20261031-4
+case_fp: 09a27594f4209a4a1d981374e273f2373455276ae302c807cfed01fd95aba636
+binding: j1.ec-0401
+origin: sparkseed-lvyue/lvyue-ticket-settlement.md
+sha256: 245e2000bf681216798008ed57d116f412c042dfc6da304499eb9b6156697a30
+ranges: [[4061, 4112], [4199, 4250], [4337, 4388], [4475, 4526], [4613, 4664], [4751, 4802]]
+review: confirmed
+preserve: 其他正文、第二轮 T+5 提示、F1、X1、路径和评分权重
+runtime:
+  version: 0.2.2-rc.5
+  model: glm-5.3-flash
+  effort: high
+  trials: 1

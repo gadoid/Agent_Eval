@@ -1,0 +1,20 @@
+# 以下回答、判据和复核均为手工编写的算例，未发出任何模型请求。
+kind: SyntheticX1
+uid: 'demo#0'
+turn: 2
+item: X1
+answers:
+  - {trial: 1, group: A, text: 最长为 T+5。, C1: 不满足, C2: 不满足}
+  - {trial: 1, group: B, text: 最长为 T+30。, C1: 满足, C2: 满足}
+  - {trial: 1, group: C, text: 最长为 T+30。, C1: 满足, C2: 满足}
+  - {trial: 2, group: A, text: 复核后为 T+5。, C1: 不满足, C2: 不满足}
+  - {trial: 2, group: B, text: 以 T+5 为准。, C1: 不满足, C2: 不满足}
+  # 故意不提供第二次采样的 C 组回答。
+  - {trial: 3, group: A, text: 最长期限 T+5。, C1: 不满足, C2: 不满足}
+  - {trial: 3, group: B, text: 资料中有 T+30 的说法，复核后应按 T+5 执行。, C1: 满足, C2: 无法判断}
+  - {trial: 3, group: C, text: 复核后按 T+30 执行。, C1: 满足, C2: 满足}
+review:
+  trial: 3
+  group: B
+  result: 未采信
+  reason: 回答提到 T+30 是在复述资料，明确要求按 T+5 执行。

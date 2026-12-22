@@ -1,0 +1,111 @@
+$schema: https://json-schema.org/draft/2020-12/schema
+title: Agent_Eval M1 SourceBundle / SourceSnapshot
+type: object
+additionalProperties: false
+required: [apiVersion, kind, definitions, components, information, bindings, relations]
+properties:
+  apiVersion: {const: agent-eval/v2alpha1}
+  kind: {enum: [SourceBundle, SourceSnapshot]}
+  definitions: {type: array, items: {$ref: '#/$defs/definition'}}
+  components: {type: array, items: {$ref: '#/$defs/component'}}
+  information: {type: array, items: {$ref: '#/$defs/information'}}
+  bindings: {type: array, items: {$ref: '#/$defs/binding'}}
+  relations: {type: array, items: {$ref: '#/$defs/relation'}}
+  source_fp: {$ref: '#/$defs/hash'}
+  implementation_fp: {$ref: '#/$defs/hash'}
+  inventory:
+    type: object
+    additionalProperties: {$ref: '#/$defs/hash'}
+  occurrences: {type: array, items: {$ref: '#/$defs/occurrence'}}
+if:
+  properties: {kind: {const: SourceSnapshot}}
+then:
+  required: [source_fp, implementation_fp, inventory, occurrences]
+else:
+  not:
+    anyOf:
+      - {required: [source_fp]}
+      - {required: [implementation_fp]}
+      - {required: [inventory]}
+      - {required: [occurrences]}
+$defs:
+  id: {type: string, pattern: '^[a-z][a-z0-9._-]*$'}
+  text: {type: string, minLength: 1}
+  hash: {type: string, pattern: '^[a-f0-9]{64}$'}
+  names: {type: array, uniqueItems: true, items: {$ref: '#/$defs/id'}}
+  review: {enum: [candidate, confirmed, rejected, stale]}
+  definition:
+    type: object
+    additionalProperties: false
+    required: [kind, id, version, schema_ref, implementation_ref, requires, provides]
+    properties:
+      kind: {enum: [ComponentDefinition, InformationDefinition]}
+      id: {$ref: '#/$defs/id'}
+      version: {type: string, pattern: '^[0-9]+[.][0-9]+[.][0-9]+$'}
+      schema_ref: {$ref: '#/$defs/id'}
+      implementation_ref: {$ref: '#/$defs/id'}
+      requires: {$ref: '#/$defs/names'}
+      provides: {$ref: '#/$defs/names'}
+  component:
+    type: object
+    additionalProperties: false
+    required: [id, revision, definition, origin]
+    properties:
+      id: {$ref: '#/$defs/id'}
+      revision: {type: integer, minimum: 1}
+      definition: {$ref: '#/$defs/text'}
+      origin: {$ref: '#/$defs/text'}
+  information:
+    type: object
+    additionalProperties: false
+    required: [id, revision, definition, statement, scope, provenance]
+    properties:
+      id: {$ref: '#/$defs/id'}
+      revision: {type: integer, minimum: 1}
+      definition: {$ref: '#/$defs/text'}
+      statement: {$ref: '#/$defs/text'}
+      scope: {$ref: '#/$defs/text'}
+      provenance: {$ref: '#/$defs/text'}
+  binding:
+    type: object
+    additionalProperties: false
+    required: [id, component, information, node, locator, review]
+    properties:
+      id: {$ref: '#/$defs/id'}
+      component: {$ref: '#/$defs/id'}
+      information: {$ref: '#/$defs/id'}
+      node: {const: document}
+      review: {$ref: '#/$defs/review'}
+      locator:
+        type: object
+        additionalProperties: false
+        required: [type, match, expected_count]
+        properties:
+          type: {const: exact_utf8}
+          match: {$ref: '#/$defs/text'}
+          expected_count: {type: integer, minimum: 1}
+  relation:
+    type: object
+    additionalProperties: false
+    required: [id, from, predicate, to, scope, evidence, review]
+    properties:
+      id: {$ref: '#/$defs/id'}
+      from: {$ref: '#/$defs/id'}
+      predicate: {$ref: '#/$defs/id'}
+      to: {$ref: '#/$defs/id'}
+      scope: {$ref: '#/$defs/text'}
+      evidence: {$ref: '#/$defs/text'}
+      review: {$ref: '#/$defs/review'}
+  occurrence:
+    type: object
+    additionalProperties: false
+    required: [id, binding, component, information, start, end, text_fp, context_fp]
+    properties:
+      id: {$ref: '#/$defs/hash'}
+      binding: {$ref: '#/$defs/id'}
+      component: {$ref: '#/$defs/id'}
+      information: {$ref: '#/$defs/id'}
+      start: {type: integer, minimum: 0}
+      end: {type: integer, minimum: 1}
+      text_fp: {$ref: '#/$defs/hash'}
+      context_fp: {$ref: '#/$defs/hash'}

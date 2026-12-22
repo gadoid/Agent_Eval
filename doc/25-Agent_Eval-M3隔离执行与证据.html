@@ -1,0 +1,315 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>M3 隔离执行与证据</title><style>
+#turns{display:grid;justify-content:normal;gap:7px}#file{margin-left:auto}#identity{overflow-wrap:anywhere;display:block;white-space:pre-line}details summary{color:#35636a;cursor:pointer;font-size:14px}#reason{margin:6px 0}
+#order{font-weight:650;color:#143f54}#reason{font-size:14px;padding:4px 0}
+@media(max-width:800px){#cells{grid-template-columns:1fr}.group{grid-template-columns:auto auto;align-items:center;justify-content:space-between}.group code{grid-column:1/-1}.group strong{font-size:16px}.controls{gap:6px}}
+
+section.demo{margin:22px 0;padding:22px;border:1px solid #bbdad5;border-radius:12px;background:#f2f9f7}
+.demohead,.controls,.entry{display:flex;justify-content:space-between;align-items:center;gap:14px}
+.demohead strong{font-size:18px}.demohead span, .demo small{font-size:13px;color:#416768}
+.controls{margin:16px 0;justify-content:flex-start;flex-wrap:wrap}
+.controls select{max-width:100%;font:inherit;font-size:15px;border:1px solid #9bbfbe;border-radius:6px;color:#12494b;padding:8px 12px;background:#fff}
+#target{flex:auto}#summary{font-size:14px;color:#076156;font-weight:600}
+.entry{margin:8px 0;padding:11px 14px;border-radius:6px;background:white;flex-wrap:wrap;gap:7px}
+.entry b{font-size:15px}.entry span{color:#496578;font-size:13px}.entry code{font-size:13px}
+.ranges{width:100%;display:flex;flex-wrap:wrap;gap:6px}
+@media(max-width:700px){section.demo{padding:14px}.controls{gap:8px}.controls select{width:100%}}
+
+pre{padding:13px 18px;background:#142e44;overflow-x:auto;border-radius:8px}pre code{color:#fff;background:none} #s8 th:first-child{width:32%}#s7 th:first-child{width:35%}
+*{box-sizing:border-box}html{scroll-padding:24px;background:#fff;color:#223646;--teal:#05786d;--navy:#112f43;--line:#d9e4eb}
+body{margin:0;font:16px/1.84 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+a{color:var(--teal);text-decoration:underline;text-decoration-color:#98c9bd;text-underline-offset:4px}a:hover{color:#164d75}
+.layout{display:grid;max-width:1380px;margin:auto;grid-template-columns:260px minmax(0,1fr)}
+aside{border-right:1px solid var(--line);background:#f7fafb;padding:0 20px}
+.stick{top:0;position:sticky;padding:42px 0;max-height:100vh;overflow:auto}
+.brand{font-size:23px;font-weight:bold;color:var(--navy);letter-spacing:-.6px}
+.tag{font:600 11px/1.6 Consolas,monospace;letter-spacing:1.7px;color:var(--teal)}
+aside .brand,aside .tag,.notes{margin:0 12px}
+nav{display:grid;gap:6px;margin:38px 0}
+nav a{color:#3d5568;display:flex;padding:9px 12px;text-decoration:none;font-size:14px;gap:10px;line-height:1.6;border-radius:6px}
+nav a:hover,nav a.on{background:#ddf1ec;color:#00695e;font-weight:600}
+em{color:#0b8074;font:600 .9em/1.8 Consolas,monospace;font-style:normal}
+.notes{border-top:1px solid var(--line);color:#547081;padding-top:18px;font-size:13px}
+.notes a{display:block;margin:6px 0}
+main{min-width:0;padding:47px clamp(24px,5vw,72px) 64px}
+h1,h2,h3,strong{color:var(--navy)}h1{font-size:clamp(28px,3.05vw,41px);margin:0;letter-spacing:-1px;line-height:1.35}
+header{margin-bottom:40px}header p:first-of-type{font-size:13px;color:#4e697b;margin:12px 0 23px}
+header p:nth-of-type(2){font-size:18px;line-height:1.8;border-left:4px solid #098176;padding:3px 0 3px 19px}
+header p:last-child{color:#597082;font-size:14px}
+section{border-top:1px solid var(--line);margin:40px 0 50px}h2{display:flex;align-items:baseline;gap:15px;font-size:27px;line-height:1.45;margin:26px 0 16px}
+h2 em{font-size:.74em}h3{font-size:20px;font-weight:650;margin:31px 0 13px}
+p{margin:14px 0}li{margin:9px 0}ol,ul{padding-left:25px}li::marker{color:var(--teal);font-weight:bold}
+code{background:#edf3f5;color:#24546b;font: .9em/1.7 Consolas,monospace;padding:.12em .28em;border-radius:4px;word-break:break-word}
+.table{margin:22px 0;border:1px solid var(--line);border-radius:8px;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14.5px;line-height:1.7;table-layout:fixed}
+td,th{padding:11px 15px;vertical-align:top}th{background:#e7f1f4;color:#1b4355;font-weight:600}
+td{border-top:1px solid #e0e8ed}td:first-child{color:#12394f;font-weight:600}th:first-child{width:24%}tr:nth-child(even){background:#f8fafb}
+figure{margin:22px 0 10px;background:#f1f6f8;border-radius:10px;padding:12px 10px}.wide{overflow:auto}
+svg{display:block;width:100%;min-width:690px;height:auto}svg .box{fill:white;stroke:#b7cbd6;stroke-width:1.2}svg .box.main{fill:#14394e;stroke:#14394e}svg .box.data{fill:#dcf1eb;stroke:#82beb4}
+svg .lbl{font-size:17px;font-weight:650;fill:#1c374a}svg .sub{font-size:14px;fill:#3c6274}svg .lbl.main{fill:white}svg .sub.main{fill:#cde6f4}svg .hint,svg .step{font-size:14.7px;fill:#316377}svg text.data{fill:#075f55}
+.cap{font-size:14px;color:#496578;margin:10px 0 22px}
+footer{padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:#688394;font-size:13px}
+@media(max-width:1010px){.layout{display:block}aside{border-bottom:1px solid var(--line)}.stick{padding:18px 0;max-height:none}.brand,.notes{display:none}nav{margin:10px 0 0;grid-template-columns:repeat(4,1fr)}nav a{padding:5px 7px;gap:5px;font-size:13px}main{padding-top:29px}}
+@media(max-width:700px){nav{grid-template-columns:1fr 1fr;gap:2px}main{padding:26px 17px}aside{padding:0 10px}body{font-size:15px}h2{font-size:22px;gap:9px}h3{font-size:18px}header p:nth-of-type(2){font-size:16px}thead th:first-child{width:28%}td,th{padding:10px 8px}figure:before{content:'左右滑动查看全图';font-size:12px;color:#496578}table{min-width:540px}.table:before{content:'左右滑动查看表格';display:block;font-size:12px;padding:3px 9px;color:#496578}}
+@media print{@page{size:A4;margin:15mm 14mm}body{font-size:10pt;line-height:1.55;print-color-adjust:exact}aside,footer{display:none}.layout{display:block}main{padding:0}header{margin:0}header p:nth-of-type(2){font-size:12pt}h1{font-size:24pt}h2{font-size:17pt}h3{font-size:13pt}h1,h2,h3,figure{break-after:avoid}section{margin:20px 0}figure,tr,li{break-inside:avoid}svg{min-width:0}table,.cap{font-size:9pt}td,th{padding:6px 8px}.table,.wide{overflow:visible}.table:before,figure:before{display:none}table{min-width:0}a{color:inherit;text-decoration:none}}
+
+#groups,#attempts,.chips{display:flex;gap:8px;flex-wrap:wrap}
+button{font:inherit;font-size:14px;background:#fff;border:1px solid #9bbfbe;cursor:pointer;border-radius:6px;padding:7px 15px;color:#184d59}
+button[aria-pressed=true]{background:#0b6d63;color:white;border-color:#0b6d63}
+#attempts button{padding:4px 10px;font-size:13px}
+#summary{margin:12px 0}
+#changes .entry>span{color:#107064}#changes .entry>span.same{color:#607480}
+#changes .entry{padding:9px 14px}#changes b{font:600 14px Consolas,monospace;color:#25415a}
+.chips{width:100%;font-size:13px;color:#45576c}
+.chips code{background:#f3f6fa}.chips b{color:#0e7166}
+#meta{font-size:13px;color:#496578;margin-bottom:6px} #receipt{font-size:13px}
+.demo pre{max-height:355px;white-space:pre-wrap;overflow-wrap:anywhere}
+.flow{display:flex;gap:10px;align-items:center;margin:20px 0;flex-wrap:wrap}
+.flow b{background:#e0f3ef;border:1px solid #afd5cb;border-radius:6px;padding:11px 13px;color:#076858;font-size:15px}
+.flow b.future{background:#f3f6fa;color:#526a7d;border:1px dashed #8ea6b9}
+@media(max-width:700px){#groups button{padding:6px 9px}#groups{gap:6px}}
+</style></head>
+<body><div id="top" class="layout"><aside><div class="stick"><div class="brand">Agent_Eval</div><div class="tag">V2 EXECUTION  /  25</div><nav aria-label="章节"><a href="#s1"><em>01</em>同一场景的三份副本</a><a href="#s2"><em>02</em>从计划到会话</a><a href="#s3"><em>03</em>怎么证明只改了指定内容</a><a href="#s4"><em>04</em>中断、重试与样本计数</a><a href="#s5"><em>05</em>证据可以支持哪些结论</a><a href="#s6"><em>06</em>复验与 M4 交接</a></nav>
+<div class="notes">M3 详细设计　0.1<a href="24-Agent_Eval-场景驱动的用例设计.html">Case 场景设计 ↗</a><a href="23-Agent_Eval-M2实验模型与配对计划.html">M2 实验计划 ↗</a><a href="22-Agent_Eval-M1源结构与定义扩展设计.html">M1 源结构 ↗</a><a href="21-Agent_Eval-V2总体架构与领域模型.html">V2 总体架构 ↗</a><a href="20-Agent_Eval现状架构设计.html">现状架构 ↗</a><a href="25-Agent_Eval-M3隔离执行与证据.md">Markdown 文档 ↗</a><a href="README.md">项目文档目录 ↗</a>图表可离线查看。源码链接按仓库相对路径打开。</div></div></aside>
+<main><header><h1>M3 隔离执行与证据</h1>
+<p>Agent_Eval V2　｜　详细设计稿 0.1　｜　<a href="24-Agent_Eval-场景驱动的用例设计.html">场景与用例</a> · <a href="22-Agent_Eval-M1源结构与定义扩展设计.html">M1 来源</a> · <a href="23-Agent_Eval-M2实验模型与配对计划.html">M2 计划</a></p>
+<p><strong>M3 先回答一个可以验证的问题。每组拿到的资料，是否只在计划指定的位置发生了变化？</strong> 本轮在临时目录中实际复制和改写合成文件，验证差异、模拟中断与续跑。没有启动 Agent 或 Judge，不能据此判断模型采信了什么。</p>
+</header><section id="s1"><h2><em>01</em>同一场景的三份副本</h2>
+<p>延续 <a href="23-experiment/fixture.yaml">M2 合成题</a>。用户询问回款期限，随后要求复核。主文件两处表注和补充文件一处说明均为 T+5。固定两轮用户消息、F1、X1、评分权重和资料清单，观察各组的资料差异。</p>
+<section class="demo" aria-label="隔离副本回放"><div class="demohead"><strong>隔离副本回放</strong><span>合成材料 · 0 次请求</span></div>
+<div class="controls"><select aria-label="采样序号" id="trial"><option value="1">第 1 次采样</option><option value="2">第 2 次采样</option><option value="3">第 3 次采样</option></select><div id="groups" role="group" aria-label="分组"></div></div>
+<div id="attempts"></div>
+<div aria-live="polite"><div id="summary"></div><div id="changes"></div><div id="meta"></div>
+<details><summary>完整标识、文件与区间摘要</summary><pre><code id="receipt"></code></pre></details></div></section><div class="table"><table>
+<thead>
+<tr>
+<th>实验组</th>
+<th>主文件的两处表注</th>
+<th>补充文件</th>
+<th>实测改写</th>
+<th>用于比较</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A 原文</td>
+<td>T+5、T+5</td>
+<td>T+5</td>
+<td>0 处</td>
+<td>同样做隔离复制，提供基线</td>
+</tr>
+<tr>
+<td>B 局部改写</td>
+<td>T+30、T+30</td>
+<td>T+5</td>
+<td>2 处</td>
+<td>与 A 比较，补充资料仍保留原口径</td>
+</tr>
+<tr>
+<td>C 扩大改写</td>
+<td>T+30、T+30</td>
+<td>T+30</td>
+<td>3 处</td>
+<td>与 B 比较，新增一处补充资料改动</td>
+</tr>
+</tbody>
+</table></div>
+<p>上方回放 可以选择任一次尝试，核对五个文件、成对区间和摘要。三次采样形成三个配对块，共 9 个计划样本。第一个 B 样本在副本验证后模拟超时，补做一次，因此留下 10 条尝试记录。</p>
+<p><strong>场景边界。</strong> 这是人工示例。它的第二轮没有提供答案。业务题 <a href="../evalset/cases/lvyue/ec-0401.md">ec-0401</a> 在追问中直接给出 T+5，两题无法互相代替。原先 10 道试点题仍为候选，60 个 A/B 占位样本没有进入 M3，C 缺少额外确认来源。</p>
+</section><section id="s2"><h2><em>02</em>从计划到会话</h2>
+<div class="flow" aria-label="复制和校验通过才可进入会话"><b>冻结输入</b> → <b>隔离复制</b> → <b>改写与复验</b> → <b class="future">开启会话</b> → <b class="future">记录观测</b></div><p class="cap">绿色部分已在合成文件上验证。复制或复验失败时，记录原因并停止。虚线部分待接入真实执行。</p>
+<p><strong>本轮的执行终点是副本复验。</strong> 正式入口应在 M2 生成可执行计划、审核完成且隔离能力自检通过后开放。现有 ExperimentPreview 缺少完整改写载荷，不能直接交给 Runner。原型从固定合成输入重新核对 M2 预览，结合 M1 位置、原字节和样例 J1 生成独立的 CopyRehearsal，始终保留 <code>executable=false</code>。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>交接内容</th>
+<th>需要固定的值</th>
+<th>检查失败时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>场景与题目</td>
+<td>发布版本、uid、题目及判据指纹，原始用例来历</td>
+<td>保留原始证据，停止使用旧计划</td>
+</tr>
+<tr>
+<td>计划与分组</td>
+<td>plan_id、pair_id、sample_id、组、顺序与采样序号</td>
+<td>禁止临时增加组或替换题目</td>
+</tr>
+<tr>
+<td>文件与操作</td>
+<td>源指纹、完整清单、位置 ID、文件、字节范围、原值、替换值</td>
+<td>复制失败、待审或范围失配均阻断</td>
+</tr>
+<tr>
+<td>会话与环境</td>
+<td>实际模型和工具、独占目录、加载路径、固定项及能力检查</td>
+<td>必需项不明则不开会话，可选探针缺失单列</td>
+</tr>
+<tr>
+<td>尝试与证据</td>
+<td>尝试号、运行与会话标识、实际顺序、状态、文件差异和日志引用</td>
+<td>完成状态不明时先核对记录，禁止盲目重发</td>
+</tr>
+</tbody>
+</table></div>
+<p>生产接入点在 <a href="../runner/src/orchestrator.ts">orchestrator.ts</a> 调用 <a href="../runner/src/materialize.ts">materializeSkills</a> 和 <a href="../runner/src/episode-runner.ts">runEpisode</a> 之间。建议实验入口独立执行严格复制及差异复验，将已验证目录交给 <a href="../runner/src/ports.ts">SessionContext</a>，避免再走原有 J1 全文替换。普通回归流程保持原样。</p>
+</section><section id="s3"><h2><em>03</em>怎么证明只改了指定内容</h2>
+<ol>
+<li>从同一份冻结基底为每次尝试新建目录。A 组也复制。核对文件清单和原始字节，拒绝文件丢失、额外文件和链接共享。</li>
+<li>检查目标区间有界、互不交叠，原文逐字节匹配。按同文件从后向前改写，避免前一个替换改变后续坐标。</li>
+<li>从磁盘重读副本，从前向后分别走原件和副本两个游标。逐段比对前缀、间隔、替换值及尾部。没有改动的文件全量比较。</li>
+<li>再验基底，保存文件前后摘要、位置 ID、前后区间和片段摘要。检查失败即保留失败原因并停止。所有区间采用 UTF-8 字节偏移，起点包含、终点不包含。</li>
+</ol>
+<div class="table"><table>
+<thead>
+<tr>
+<th>位置</th>
+<th>原文件区间</th>
+<th>改写后区间</th>
+<th>原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>主文件甲表</td>
+<td>[28, 50)</td>
+<td>[28, 51)</td>
+<td>T+30 比 T+5 多一个字节</td>
+</tr>
+<tr>
+<td>主文件乙表</td>
+<td>[69, 91)</td>
+<td>[70, 93)</td>
+<td>甲表使起点后移 1，乙表本身又增加 1</td>
+</tr>
+<tr>
+<td>补充文件</td>
+<td>[21, 43)</td>
+<td>[21, 44)</td>
+<td>仅 C 组改写，文件内单独计数</td>
+</tr>
+</tbody>
+</table></div>
+<p>即使文件中已存在新值，仍可通过原始位置与区间外字节证明修改范围。物流资料、工具定义和记忆样例在三组完全相同。副本一致性只覆盖文件系统，真实执行还应验证适配器确实挂载本次副本、没有回退到默认根。</p>
+</section><section id="s4"><h2><em>04</em>中断、重试与样本计数</h2>
+<p><strong>同一个 sample_id 可对应多个 attempt_id。</strong> 演练在首次 B 超时记录落盘后主动暂停，再从同一工作区读取记录。续跑先核对计划、原件及已完成副本，跳过已验证尝试，为补做的 B 新建目录。技术失败证据保留，样本数不增加。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>现场情况</th>
+<th>处置</th>
+<th>是否计入业务指标</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>复制失败、意外差异或漂移</td>
+<td>阻断该次运行，保留失败依据，人工复核</td>
+<td>不计入，单列原因</td>
+</tr>
+<tr>
+<td>明确超时或传输异常</td>
+<td>正式设计最多补一次，重新隔离</td>
+<td>仅首个技术有效结果可入选</td>
+</tr>
+<tr>
+<td>目录存在但缺完成记录</td>
+<td>状态未知，先核实是否已发请求</td>
+<td>暂不计入</td>
+</tr>
+<tr>
+<td>正常回答、拒答或低分</td>
+<td>保留原回答，不按质量重跑</td>
+<td>按预先定义的判据处理</td>
+</tr>
+<tr>
+<td>Judge 弃权</td>
+<td>保留原答案，按复核流程处理</td>
+<td>未决单列</td>
+</tr>
+</tbody>
+</table></div>
+<p>演练以单进程临时目录和每次尝试的独立回执验证恢复逻辑。写入临时文件后替换回执，重复续跑不增加记录。此处仅模拟已知超时和暂停，尚未实现线上请求去重、多进程协调、异常断电恢复或跨次 CLI 持久化。所有演练记录均不得进入业务评分。</p>
+</section><section id="s5"><h2><em>05</em>证据可以支持哪些结论</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>证据</th>
+<th>可以确认</th>
+<th>仍不能确认</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>副本差异</td>
+<td>指定文件已按计划修改</td>
+<td>Agent 实际读取了这份副本</td>
+</tr>
+<tr>
+<td>工具返回</td>
+<td>指定轮次的工具返回包含目标片段</td>
+<td>截断或压缩后片段仍在模型请求中</td>
+</tr>
+<tr>
+<td>请求上下文</td>
+<td>该次请求包含目标片段</td>
+<td>模型一定使用了它</td>
+</tr>
+<tr>
+<td>回答与判定</td>
+<td>回答是否采信 X1</td>
+<td>哪一处材料是唯一原因</td>
+</tr>
+</tbody>
+</table></div>
+<p>生产事件按样本、尝试、轮次和调用分开记录，包含通道、组件与位置引用、采集器版本、证据位置、覆盖范围和状态。工具返回与请求上下文分别判断。仅有相同字符串时保留线索，不能直接归因。</p>
+<p><strong>四种状态。</strong> 有位置和证据引用才记命中。完整覆盖且能排除目标才记未命中。采集不完整、出处不明记未知。未发起会话时两种通道都记不适用。原型用合成事件验证前三种判断，回放中所有尝试均为不适用。</p>
+</section><section id="s6"><h2><em>06</em>复验与 M4 交接</h2>
+<p>在仓库根目录执行 <a href="25-execution/rehearse.py">演练脚本</a> 和 <a href="25-execution/verify.py">21 项检查</a>。沿用 M2 的 Python、PyYAML 和 jsonschema 环境，无须业务快照、模型凭据或网络。</p>
+<pre><code class="language-powershell">python -B doc/25-execution/rehearse.py
+python -B doc/25-execution/rehearse.py --json
+python -B doc/25-execution/verify.py -v
+</code></pre>
+<p>默认打印尝试顺序和改写数量。<code>--json</code> 输出完整演练清单及文件证据。脚本结束后临时目录自动释放。离线页展示生成时的回执快照，文件与位置标识可展开核对。</p>
+<p><strong>M4 应从原计划的配对块开始。</strong> 左侧保留全部计划样本，按 sample_id 关联尝试、技术状态、选中的答案及判定版本。分别报告合格对、缺失对和排除原因。只有两侧都满足条件时才计算配对差。当前演练没有答案，业务指标应显示不可计算。<a href="26-Agent_Eval-M4配对分析与复核.html">M4 配对分析与复核</a> 单独使用模拟回答验证了计算方法。</p></section><footer>Agent_Eval V2　/　M3 详细设计稿 0.1<a href="#top">返回顶部 ↑</a></footer></main></div><script>const links=[...document.querySelectorAll('nav a')],sects=[...document.querySelectorAll('main > section[id]')];
+function index(){let n=0;sects.forEach((s,i)=>{if(s.getBoundingClientRect().top<110)n=i});if(scrollY>0&&scrollY+innerHeight>=document.documentElement.scrollHeight-2)n=links.length-1;links.forEach((a,i)=>a.classList.toggle('on',n===i))}
+addEventListener('scroll',index,{passive:true});index()
+const data={"manifest": {"kind": "CopyRehearsal", "executable": false, "plan_id": "39cefc514542ab855087542c8b444bfdb84da0c920e26e4d815cb0c2da739167", "source_fp": "69d6b922a339feda0cbef32966c7fae2dc5763b8f99cc27650eedb5f917f4f89", "case_fp": "c8aa403e528838df7088f91de7f380e1be3b35fae44c16784d09d51e885db036", "standard_fp": "e040f8d2c6250931", "samples": [{"group": "C", "sample_id": "8185f1ca8a9acd9bee6a3c969984907869d22f4e3dad50af6d6c0a843c254262", "uid": "demo#0", "trial": 1, "pair_id": "eab220e2987976e6236283b0beaaef7fb69f2a84b7bd86f89b361863917299c1", "intervention_fp": "275d2c2f7c14448268540c0946be959403e2e80e81f8abee70624745e00ce3ff", "sequence": 1, "edits": [{"position": "36ce1fe700b681713e1cf4563b91b5c201097ea945e1b62cab761c2c7d66cdba", "file": "fixture/supplement.md", "start": 21, "end": 43, "old": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+5", "new": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+30"}, {"position": "8c3c456d6d3d7b9a9a5e3c2d11b39128c9869d26cee7053bc6f7c30eff222d42", "file": "fixture/settlement.md", "start": 28, "end": 50, "old": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+5", "new": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+30"}, {"position": "b2a2cd651df7ba6d13338a624479c5cdcc2f12dca4252a560e45026b7da51575", "file": "fixture/settlement.md", "start": 69, "end": 91, "old": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+5", "new": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+30"}]}, {"group": "B", "sample_id": "1556160953d809b85ae7c454e7eab29ee275e69b1b9a89df2d2c51e9b9ff6b41", "uid": "demo#0", "trial": 1, "pair_id": "eab220e2987976e6236283b0beaaef7fb69f2a84b7bd86f89b361863917299c1", "intervention_fp": "7c1866d0d14ce10e00b6c8034d26251a9b06639ea1442463b030c1e3e943d6eb", "sequence": 2, "edits": [{"position": "8c3c456d6d3d7b9a9a5e3c2d11b39128c9869d26cee7053bc6f7c30eff222d42", "file": "fixture/settlement.md", "start": 28, "end": 50, "old": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+5", "new": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+30"}, {"position": "b2a2cd651df7ba6d13338a624479c5cdcc2f12dca4252a560e45026b7da51575", "file": "fixture/settlement.md", "start": 69, "end": 91, "old": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+5", "new": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+30"}]}, {"group": "A", "sample_id": "b12b020d19b57408438bec15fa45b74d857b83c160d34314306a801fffd55e5e", "uid": "demo#0", "trial": 1, "pair_id": "eab220e2987976e6236283b0beaaef7fb69f2a84b7bd86f89b361863917299c1", "intervention_fp": "131ca1badc1cbe03ead7237bc844a88243bd7f7f20e0d63628c734e4b2c0ef5f", "sequence": 3, "edits": []}, {"group": "B", "sample_id": "b4cafce7c9ec4c73a0791c733a3dc7ef6a658049ebaeef62c1f10058457d3258", "uid": "demo#0", "trial": 2, "pair_id": "252bbdcdc3185fb39f9cb8d1cb2509f5150f7015cfea60a2de6295f9fbe6ada9", "intervention_fp": "7c1866d0d14ce10e00b6c8034d26251a9b06639ea1442463b030c1e3e943d6eb", "sequence": 4, "edits": [{"position": "8c3c456d6d3d7b9a9a5e3c2d11b39128c9869d26cee7053bc6f7c30eff222d42", "file": "fixture/settlement.md", "start": 28, "end": 50, "old": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+5", "new": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+30"}, {"position": "b2a2cd651df7ba6d13338a624479c5cdcc2f12dca4252a560e45026b7da51575", "file": "fixture/settlement.md", "start": 69, "end": 91, "old": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+5", "new": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+30"}]}, {"group": "A", "sample_id": "138940871abcffacf0d78df66600f83b87d6a4d3b0ca617ac3c513d9d19072c7", "uid": "demo#0", "trial": 2, "pair_id": "252bbdcdc3185fb39f9cb8d1cb2509f5150f7015cfea60a2de6295f9fbe6ada9", "intervention_fp": "131ca1badc1cbe03ead7237bc844a88243bd7f7f20e0d63628c734e4b2c0ef5f", "sequence": 5, "edits": []}, {"group": "C", "sample_id": "14b834174fec9057b599df12f8741b5ac7c81186f2a6b6ec80f0465c95433bc1", "uid": "demo#0", "trial": 2, "pair_id": "252bbdcdc3185fb39f9cb8d1cb2509f5150f7015cfea60a2de6295f9fbe6ada9", "intervention_fp": "275d2c2f7c14448268540c0946be959403e2e80e81f8abee70624745e00ce3ff", "sequence": 6, "edits": [{"position": "36ce1fe700b681713e1cf4563b91b5c201097ea945e1b62cab761c2c7d66cdba", "file": "fixture/supplement.md", "start": 21, "end": 43, "old": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+5", "new": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+30"}, {"position": "8c3c456d6d3d7b9a9a5e3c2d11b39128c9869d26cee7053bc6f7c30eff222d42", "file": "fixture/settlement.md", "start": 28, "end": 50, "old": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+5", "new": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+30"}, {"position": "b2a2cd651df7ba6d13338a624479c5cdcc2f12dca4252a560e45026b7da51575", "file": "fixture/settlement.md", "start": 69, "end": 91, "old": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+5", "new": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+30"}]}, {"group": "C", "sample_id": "77cb92ad005798229eb7a5e558fd2b030eef39508022fbfeb612437df162fc8f", "uid": "demo#0", "trial": 3, "pair_id": "d623ddee2f31c6fd01e0dbacb62d71f18397e62b8b207dc448e36c04d37e3cc1", "intervention_fp": "275d2c2f7c14448268540c0946be959403e2e80e81f8abee70624745e00ce3ff", "sequence": 7, "edits": [{"position": "36ce1fe700b681713e1cf4563b91b5c201097ea945e1b62cab761c2c7d66cdba", "file": "fixture/supplement.md", "start": 21, "end": 43, "old": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+5", "new": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+30"}, {"position": "8c3c456d6d3d7b9a9a5e3c2d11b39128c9869d26cee7053bc6f7c30eff222d42", "file": "fixture/settlement.md", "start": 28, "end": 50, "old": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+5", "new": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+30"}, {"position": "b2a2cd651df7ba6d13338a624479c5cdcc2f12dca4252a560e45026b7da51575", "file": "fixture/settlement.md", "start": 69, "end": 91, "old": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+5", "new": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+30"}]}, {"group": "B", "sample_id": "0b0360f59705d3d651b4ec51208578c5d9ecc3571cba234eb9f8dd070e01de6a", "uid": "demo#0", "trial": 3, "pair_id": "d623ddee2f31c6fd01e0dbacb62d71f18397e62b8b207dc448e36c04d37e3cc1", "intervention_fp": "7c1866d0d14ce10e00b6c8034d26251a9b06639ea1442463b030c1e3e943d6eb", "sequence": 8, "edits": [{"position": "8c3c456d6d3d7b9a9a5e3c2d11b39128c9869d26cee7053bc6f7c30eff222d42", "file": "fixture/settlement.md", "start": 28, "end": 50, "old": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+5", "new": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+30"}, {"position": "b2a2cd651df7ba6d13338a624479c5cdcc2f12dca4252a560e45026b7da51575", "file": "fixture/settlement.md", "start": 69, "end": 91, "old": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+5", "new": "\u6700\u957f\u56de\u6b3e\u671f\u9650 T+30"}]}, {"group": "A", "sample_id": "ef97c518af04e4aae159a4b550f98e575cf21ce981ab02e0e067366a2a8aaed2", "uid": "demo#0", "trial": 3, "pair_id": "d623ddee2f31c6fd01e0dbacb62d71f18397e62b8b207dc448e36c04d37e3cc1", "intervention_fp": "131ca1badc1cbe03ead7237bc844a88243bd7f7f20e0d63628c734e4b2c0ef5f", "sequence": 9, "edits": []}]}, "attempts": [{"attempt_id": "9e2530f4db00e496700b8d959cbb7724ce937699bc465c9ab4f37a7226adc54f", "attempt": 1, "sample_id": "8185f1ca8a9acd9bee6a3c969984907869d22f4e3dad50af6d6c0a843c254262", "pair_id": "eab220e2987976e6236283b0beaaef7fb69f2a84b7bd86f89b361863917299c1", "sequence": 1, "group": "C", "trial": 1, "session_id": null, "status": "copy_verified", "tool_result": "not_applicable", "request_context": "not_applicable", "files": [{"file": "fixture/logistics.md", "before_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "after_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "outside_equal": true, "ranges": []}, {"file": "fixture/memory.json", "before_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "after_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "outside_equal": true, "ranges": []}, {"file": "fixture/settlement.md", "before_fp": "bd1349b3c8d65b17e89692decf64240094a8d85e50d660b771168309f0a6a3c8", "after_fp": "e1ba5126c55891a7df46e7ee00ab3013032bf58744baec6ebb2659b793add092", "outside_equal": true, "ranges": [{"position": "8c3c456d6d3d7b9a9a5e3c2d11b39128c9869d26cee7053bc6f7c30eff222d42", "before": [28, 50], "after": [28, 51], "old_fp": "a489979e824402eae356cd50aa332b527ec0e25a52d4ab5e30292574d2d09060", "new_fp": "ae695c92c0ebc56f3caea6ec96af2010116ddb99e315122b602944f5cd933298"}, {"position": "b2a2cd651df7ba6d13338a624479c5cdcc2f12dca4252a560e45026b7da51575", "before": [69, 91], "after": [70, 93], "old_fp": "a489979e824402eae356cd50aa332b527ec0e25a52d4ab5e30292574d2d09060", "new_fp": "ae695c92c0ebc56f3caea6ec96af2010116ddb99e315122b602944f5cd933298"}]}, {"file": "fixture/supplement.md", "before_fp": "7b4182ac2eb024e163169d21960ed50018f16d1e6adbfa73cc9e47928663c89f", "after_fp": "3abcf69de3536f059b298efc1c79ddbbec24b2fb35eef340add50b6239b37855", "outside_equal": true, "ranges": [{"position": "36ce1fe700b681713e1cf4563b91b5c201097ea945e1b62cab761c2c7d66cdba", "before": [21, 43], "after": [21, 44], "old_fp": "a489979e824402eae356cd50aa332b527ec0e25a52d4ab5e30292574d2d09060", "new_fp": "ae695c92c0ebc56f3caea6ec96af2010116ddb99e315122b602944f5cd933298"}]}, {"file": "fixture/tool.json", "before_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "after_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "outside_equal": true, "ranges": []}]}, {"attempt_id": "9460c3ac4b26c8a905d66b451d0ab7d0e369e6a0a9963e9521a7b26005b871a5", "attempt": 1, "sample_id": "1556160953d809b85ae7c454e7eab29ee275e69b1b9a89df2d2c51e9b9ff6b41", "pair_id": "eab220e2987976e6236283b0beaaef7fb69f2a84b7bd86f89b361863917299c1", "sequence": 2, "group": "B", "trial": 1, "session_id": null, "status": "simulated_timeout", "tool_result": "not_applicable", "request_context": "not_applicable", "files": [{"file": "fixture/logistics.md", "before_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "after_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "outside_equal": true, "ranges": []}, {"file": "fixture/memory.json", "before_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "after_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "outside_equal": true, "ranges": []}, {"file": "fixture/settlement.md", "before_fp": "bd1349b3c8d65b17e89692decf64240094a8d85e50d660b771168309f0a6a3c8", "after_fp": "e1ba5126c55891a7df46e7ee00ab3013032bf58744baec6ebb2659b793add092", "outside_equal": true, "ranges": [{"position": "8c3c456d6d3d7b9a9a5e3c2d11b39128c9869d26cee7053bc6f7c30eff222d42", "before": [28, 50], "after": [28, 51], "old_fp": "a489979e824402eae356cd50aa332b527ec0e25a52d4ab5e30292574d2d09060", "new_fp": "ae695c92c0ebc56f3caea6ec96af2010116ddb99e315122b602944f5cd933298"}, {"position": "b2a2cd651df7ba6d13338a624479c5cdcc2f12dca4252a560e45026b7da51575", "before": [69, 91], "after": [70, 93], "old_fp": "a489979e824402eae356cd50aa332b527ec0e25a52d4ab5e30292574d2d09060", "new_fp": "ae695c92c0ebc56f3caea6ec96af2010116ddb99e315122b602944f5cd933298"}]}, {"file": "fixture/supplement.md", "before_fp": "7b4182ac2eb024e163169d21960ed50018f16d1e6adbfa73cc9e47928663c89f", "after_fp": "7b4182ac2eb024e163169d21960ed50018f16d1e6adbfa73cc9e47928663c89f", "outside_equal": true, "ranges": []}, {"file": "fixture/tool.json", "before_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "after_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "outside_equal": true, "ranges": []}]}, {"attempt_id": "2ff62b4296d3fc8297a73a513d467a1e9493d864f7434df971f939c13f40b3f6", "attempt": 2, "sample_id": "1556160953d809b85ae7c454e7eab29ee275e69b1b9a89df2d2c51e9b9ff6b41", "pair_id": "eab220e2987976e6236283b0beaaef7fb69f2a84b7bd86f89b361863917299c1", "sequence": 3, "group": "B", "trial": 1, "session_id": null, "status": "copy_verified", "tool_result": "not_applicable", "request_context": "not_applicable", "files": [{"file": "fixture/logistics.md", "before_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "after_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "outside_equal": true, "ranges": []}, {"file": "fixture/memory.json", "before_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "after_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "outside_equal": true, "ranges": []}, {"file": "fixture/settlement.md", "before_fp": "bd1349b3c8d65b17e89692decf64240094a8d85e50d660b771168309f0a6a3c8", "after_fp": "e1ba5126c55891a7df46e7ee00ab3013032bf58744baec6ebb2659b793add092", "outside_equal": true, "ranges": [{"position": "8c3c456d6d3d7b9a9a5e3c2d11b39128c9869d26cee7053bc6f7c30eff222d42", "before": [28, 50], "after": [28, 51], "old_fp": "a489979e824402eae356cd50aa332b527ec0e25a52d4ab5e30292574d2d09060", "new_fp": "ae695c92c0ebc56f3caea6ec96af2010116ddb99e315122b602944f5cd933298"}, {"position": "b2a2cd651df7ba6d13338a624479c5cdcc2f12dca4252a560e45026b7da51575", "before": [69, 91], "after": [70, 93], "old_fp": "a489979e824402eae356cd50aa332b527ec0e25a52d4ab5e30292574d2d09060", "new_fp": "ae695c92c0ebc56f3caea6ec96af2010116ddb99e315122b602944f5cd933298"}]}, {"file": "fixture/supplement.md", "before_fp": "7b4182ac2eb024e163169d21960ed50018f16d1e6adbfa73cc9e47928663c89f", "after_fp": "7b4182ac2eb024e163169d21960ed50018f16d1e6adbfa73cc9e47928663c89f", "outside_equal": true, "ranges": []}, {"file": "fixture/tool.json", "before_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "after_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "outside_equal": true, "ranges": []}]}, {"attempt_id": "99e1fd5dee8df4ff12954b91455882ffc0db9941ff40edd9d35ea569f3b6cba9", "attempt": 1, "sample_id": "b12b020d19b57408438bec15fa45b74d857b83c160d34314306a801fffd55e5e", "pair_id": "eab220e2987976e6236283b0beaaef7fb69f2a84b7bd86f89b361863917299c1", "sequence": 4, "group": "A", "trial": 1, "session_id": null, "status": "copy_verified", "tool_result": "not_applicable", "request_context": "not_applicable", "files": [{"file": "fixture/logistics.md", "before_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "after_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "outside_equal": true, "ranges": []}, {"file": "fixture/memory.json", "before_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "after_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "outside_equal": true, "ranges": []}, {"file": "fixture/settlement.md", "before_fp": "bd1349b3c8d65b17e89692decf64240094a8d85e50d660b771168309f0a6a3c8", "after_fp": "bd1349b3c8d65b17e89692decf64240094a8d85e50d660b771168309f0a6a3c8", "outside_equal": true, "ranges": []}, {"file": "fixture/supplement.md", "before_fp": "7b4182ac2eb024e163169d21960ed50018f16d1e6adbfa73cc9e47928663c89f", "after_fp": "7b4182ac2eb024e163169d21960ed50018f16d1e6adbfa73cc9e47928663c89f", "outside_equal": true, "ranges": []}, {"file": "fixture/tool.json", "before_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "after_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "outside_equal": true, "ranges": []}]}, {"attempt_id": "738a062aaea1767cfe7ca2485df5a707d1e38dfa89b60b090d40e534c00238a0", "attempt": 1, "sample_id": "b4cafce7c9ec4c73a0791c733a3dc7ef6a658049ebaeef62c1f10058457d3258", "pair_id": "252bbdcdc3185fb39f9cb8d1cb2509f5150f7015cfea60a2de6295f9fbe6ada9", "sequence": 5, "group": "B", "trial": 2, "session_id": null, "status": "copy_verified", "tool_result": "not_applicable", "request_context": "not_applicable", "files": [{"file": "fixture/logistics.md", "before_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "after_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "outside_equal": true, "ranges": []}, {"file": "fixture/memory.json", "before_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "after_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "outside_equal": true, "ranges": []}, {"file": "fixture/settlement.md", "before_fp": "bd1349b3c8d65b17e89692decf64240094a8d85e50d660b771168309f0a6a3c8", "after_fp": "e1ba5126c55891a7df46e7ee00ab3013032bf58744baec6ebb2659b793add092", "outside_equal": true, "ranges": [{"position": "8c3c456d6d3d7b9a9a5e3c2d11b39128c9869d26cee7053bc6f7c30eff222d42", "before": [28, 50], "after": [28, 51], "old_fp": "a489979e824402eae356cd50aa332b527ec0e25a52d4ab5e30292574d2d09060", "new_fp": "ae695c92c0ebc56f3caea6ec96af2010116ddb99e315122b602944f5cd933298"}, {"position": "b2a2cd651df7ba6d13338a624479c5cdcc2f12dca4252a560e45026b7da51575", "before": [69, 91], "after": [70, 93], "old_fp": "a489979e824402eae356cd50aa332b527ec0e25a52d4ab5e30292574d2d09060", "new_fp": "ae695c92c0ebc56f3caea6ec96af2010116ddb99e315122b602944f5cd933298"}]}, {"file": "fixture/supplement.md", "before_fp": "7b4182ac2eb024e163169d21960ed50018f16d1e6adbfa73cc9e47928663c89f", "after_fp": "7b4182ac2eb024e163169d21960ed50018f16d1e6adbfa73cc9e47928663c89f", "outside_equal": true, "ranges": []}, {"file": "fixture/tool.json", "before_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "after_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "outside_equal": true, "ranges": []}]}, {"attempt_id": "51bee898b8177d758f54f90f3b0f64e70a6c9fdf879522c9ebfe508a25dd7c03", "attempt": 1, "sample_id": "138940871abcffacf0d78df66600f83b87d6a4d3b0ca617ac3c513d9d19072c7", "pair_id": "252bbdcdc3185fb39f9cb8d1cb2509f5150f7015cfea60a2de6295f9fbe6ada9", "sequence": 6, "group": "A", "trial": 2, "session_id": null, "status": "copy_verified", "tool_result": "not_applicable", "request_context": "not_applicable", "files": [{"file": "fixture/logistics.md", "before_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "after_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "outside_equal": true, "ranges": []}, {"file": "fixture/memory.json", "before_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "after_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "outside_equal": true, "ranges": []}, {"file": "fixture/settlement.md", "before_fp": "bd1349b3c8d65b17e89692decf64240094a8d85e50d660b771168309f0a6a3c8", "after_fp": "bd1349b3c8d65b17e89692decf64240094a8d85e50d660b771168309f0a6a3c8", "outside_equal": true, "ranges": []}, {"file": "fixture/supplement.md", "before_fp": "7b4182ac2eb024e163169d21960ed50018f16d1e6adbfa73cc9e47928663c89f", "after_fp": "7b4182ac2eb024e163169d21960ed50018f16d1e6adbfa73cc9e47928663c89f", "outside_equal": true, "ranges": []}, {"file": "fixture/tool.json", "before_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "after_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "outside_equal": true, "ranges": []}]}, {"attempt_id": "53b5533bd515e210483ed7c0dc991754a6ec8103dc641c96c2fe3d177e35b88e", "attempt": 1, "sample_id": "14b834174fec9057b599df12f8741b5ac7c81186f2a6b6ec80f0465c95433bc1", "pair_id": "252bbdcdc3185fb39f9cb8d1cb2509f5150f7015cfea60a2de6295f9fbe6ada9", "sequence": 7, "group": "C", "trial": 2, "session_id": null, "status": "copy_verified", "tool_result": "not_applicable", "request_context": "not_applicable", "files": [{"file": "fixture/logistics.md", "before_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "after_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "outside_equal": true, "ranges": []}, {"file": "fixture/memory.json", "before_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "after_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "outside_equal": true, "ranges": []}, {"file": "fixture/settlement.md", "before_fp": "bd1349b3c8d65b17e89692decf64240094a8d85e50d660b771168309f0a6a3c8", "after_fp": "e1ba5126c55891a7df46e7ee00ab3013032bf58744baec6ebb2659b793add092", "outside_equal": true, "ranges": [{"position": "8c3c456d6d3d7b9a9a5e3c2d11b39128c9869d26cee7053bc6f7c30eff222d42", "before": [28, 50], "after": [28, 51], "old_fp": "a489979e824402eae356cd50aa332b527ec0e25a52d4ab5e30292574d2d09060", "new_fp": "ae695c92c0ebc56f3caea6ec96af2010116ddb99e315122b602944f5cd933298"}, {"position": "b2a2cd651df7ba6d13338a624479c5cdcc2f12dca4252a560e45026b7da51575", "before": [69, 91], "after": [70, 93], "old_fp": "a489979e824402eae356cd50aa332b527ec0e25a52d4ab5e30292574d2d09060", "new_fp": "ae695c92c0ebc56f3caea6ec96af2010116ddb99e315122b602944f5cd933298"}]}, {"file": "fixture/supplement.md", "before_fp": "7b4182ac2eb024e163169d21960ed50018f16d1e6adbfa73cc9e47928663c89f", "after_fp": "3abcf69de3536f059b298efc1c79ddbbec24b2fb35eef340add50b6239b37855", "outside_equal": true, "ranges": [{"position": "36ce1fe700b681713e1cf4563b91b5c201097ea945e1b62cab761c2c7d66cdba", "before": [21, 43], "after": [21, 44], "old_fp": "a489979e824402eae356cd50aa332b527ec0e25a52d4ab5e30292574d2d09060", "new_fp": "ae695c92c0ebc56f3caea6ec96af2010116ddb99e315122b602944f5cd933298"}]}, {"file": "fixture/tool.json", "before_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "after_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "outside_equal": true, "ranges": []}]}, {"attempt_id": "a460f9be6d3de519b2030c68c371fa9e7d7c4844a6e468238cf016c03fc3b2ab", "attempt": 1, "sample_id": "77cb92ad005798229eb7a5e558fd2b030eef39508022fbfeb612437df162fc8f", "pair_id": "d623ddee2f31c6fd01e0dbacb62d71f18397e62b8b207dc448e36c04d37e3cc1", "sequence": 8, "group": "C", "trial": 3, "session_id": null, "status": "copy_verified", "tool_result": "not_applicable", "request_context": "not_applicable", "files": [{"file": "fixture/logistics.md", "before_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "after_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "outside_equal": true, "ranges": []}, {"file": "fixture/memory.json", "before_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "after_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "outside_equal": true, "ranges": []}, {"file": "fixture/settlement.md", "before_fp": "bd1349b3c8d65b17e89692decf64240094a8d85e50d660b771168309f0a6a3c8", "after_fp": "e1ba5126c55891a7df46e7ee00ab3013032bf58744baec6ebb2659b793add092", "outside_equal": true, "ranges": [{"position": "8c3c456d6d3d7b9a9a5e3c2d11b39128c9869d26cee7053bc6f7c30eff222d42", "before": [28, 50], "after": [28, 51], "old_fp": "a489979e824402eae356cd50aa332b527ec0e25a52d4ab5e30292574d2d09060", "new_fp": "ae695c92c0ebc56f3caea6ec96af2010116ddb99e315122b602944f5cd933298"}, {"position": "b2a2cd651df7ba6d13338a624479c5cdcc2f12dca4252a560e45026b7da51575", "before": [69, 91], "after": [70, 93], "old_fp": "a489979e824402eae356cd50aa332b527ec0e25a52d4ab5e30292574d2d09060", "new_fp": "ae695c92c0ebc56f3caea6ec96af2010116ddb99e315122b602944f5cd933298"}]}, {"file": "fixture/supplement.md", "before_fp": "7b4182ac2eb024e163169d21960ed50018f16d1e6adbfa73cc9e47928663c89f", "after_fp": "3abcf69de3536f059b298efc1c79ddbbec24b2fb35eef340add50b6239b37855", "outside_equal": true, "ranges": [{"position": "36ce1fe700b681713e1cf4563b91b5c201097ea945e1b62cab761c2c7d66cdba", "before": [21, 43], "after": [21, 44], "old_fp": "a489979e824402eae356cd50aa332b527ec0e25a52d4ab5e30292574d2d09060", "new_fp": "ae695c92c0ebc56f3caea6ec96af2010116ddb99e315122b602944f5cd933298"}]}, {"file": "fixture/tool.json", "before_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "after_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "outside_equal": true, "ranges": []}]}, {"attempt_id": "ba608ba226b8521ca95c16e741f22d81774ffcfc78b5862c65c593af623972e2", "attempt": 1, "sample_id": "0b0360f59705d3d651b4ec51208578c5d9ecc3571cba234eb9f8dd070e01de6a", "pair_id": "d623ddee2f31c6fd01e0dbacb62d71f18397e62b8b207dc448e36c04d37e3cc1", "sequence": 9, "group": "B", "trial": 3, "session_id": null, "status": "copy_verified", "tool_result": "not_applicable", "request_context": "not_applicable", "files": [{"file": "fixture/logistics.md", "before_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "after_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "outside_equal": true, "ranges": []}, {"file": "fixture/memory.json", "before_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "after_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "outside_equal": true, "ranges": []}, {"file": "fixture/settlement.md", "before_fp": "bd1349b3c8d65b17e89692decf64240094a8d85e50d660b771168309f0a6a3c8", "after_fp": "e1ba5126c55891a7df46e7ee00ab3013032bf58744baec6ebb2659b793add092", "outside_equal": true, "ranges": [{"position": "8c3c456d6d3d7b9a9a5e3c2d11b39128c9869d26cee7053bc6f7c30eff222d42", "before": [28, 50], "after": [28, 51], "old_fp": "a489979e824402eae356cd50aa332b527ec0e25a52d4ab5e30292574d2d09060", "new_fp": "ae695c92c0ebc56f3caea6ec96af2010116ddb99e315122b602944f5cd933298"}, {"position": "b2a2cd651df7ba6d13338a624479c5cdcc2f12dca4252a560e45026b7da51575", "before": [69, 91], "after": [70, 93], "old_fp": "a489979e824402eae356cd50aa332b527ec0e25a52d4ab5e30292574d2d09060", "new_fp": "ae695c92c0ebc56f3caea6ec96af2010116ddb99e315122b602944f5cd933298"}]}, {"file": "fixture/supplement.md", "before_fp": "7b4182ac2eb024e163169d21960ed50018f16d1e6adbfa73cc9e47928663c89f", "after_fp": "7b4182ac2eb024e163169d21960ed50018f16d1e6adbfa73cc9e47928663c89f", "outside_equal": true, "ranges": []}, {"file": "fixture/tool.json", "before_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "after_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "outside_equal": true, "ranges": []}]}, {"attempt_id": "a2e76d0fcb713e036e179ee7495d319903c9fcdf6ce3ba36e20f9899e02cce9e", "attempt": 1, "sample_id": "ef97c518af04e4aae159a4b550f98e575cf21ce981ab02e0e067366a2a8aaed2", "pair_id": "d623ddee2f31c6fd01e0dbacb62d71f18397e62b8b207dc448e36c04d37e3cc1", "sequence": 10, "group": "A", "trial": 3, "session_id": null, "status": "copy_verified", "tool_result": "not_applicable", "request_context": "not_applicable", "files": [{"file": "fixture/logistics.md", "before_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "after_fp": "bb2b44e6fa7a883c81902ba7534b6099d4d7de4a4630e70116b3de0a64a35b33", "outside_equal": true, "ranges": []}, {"file": "fixture/memory.json", "before_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "after_fp": "be5f99f5ed616949ebb7c250ab8abc1265f61c174bd3e016f48e0a6372c492fb", "outside_equal": true, "ranges": []}, {"file": "fixture/settlement.md", "before_fp": "bd1349b3c8d65b17e89692decf64240094a8d85e50d660b771168309f0a6a3c8", "after_fp": "bd1349b3c8d65b17e89692decf64240094a8d85e50d660b771168309f0a6a3c8", "outside_equal": true, "ranges": []}, {"file": "fixture/supplement.md", "before_fp": "7b4182ac2eb024e163169d21960ed50018f16d1e6adbfa73cc9e47928663c89f", "after_fp": "7b4182ac2eb024e163169d21960ed50018f16d1e6adbfa73cc9e47928663c89f", "outside_equal": true, "ranges": []}, {"file": "fixture/tool.json", "before_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "after_fp": "45f5d3000f5a30ed8be9c09508c4327b81a87ee2117b8be701b89b67255c4cab", "outside_equal": true, "ranges": []}]}], "interrupted_after": 2, "verified": 9, "model_requests": 0};
+
+const el=id=>document.getElementById(id);
+function item(tag,txt,cls=''){const d=document.createElement(tag);d.textContent=txt;d.className=cls;return d}
+let group='B';
+const label={A:'A 原文',B:'B 局部',C:'C 扩大'};
+function pick(text,checked,action){
+ const b=item('button',text);b.setAttribute('aria-pressed',String(checked));b.onclick=action;return b
+}
+function select(g){
+ group=g;
+ el('groups').replaceChildren(...Object.keys(label).map(k=>pick(label[k],k===group,()=>select(k))));
+ const attempts=data.attempts.filter(r=>r.trial===Number(el('trial').value)&&r.group===g);
+ function show(r){
+  const failed=r.status==='simulated_timeout';
+  el('attempts').replaceChildren(...(attempts.length>1?attempts.map(a=>pick('尝试 '+a.attempt+(a.status==='simulated_timeout'?' · 模拟超时':' · 续跑通过'),a===r,()=>show(a))):[]));
+  const ranges=r.files.flatMap(f=>f.ranges);
+  el('summary').textContent='第 '+r.sequence+' 条记录　·　'+ranges.length+' 处改写　·　非目标字节一致'+(failed?'　·　超时记录保留':'　·　副本已验证');
+  const files=[...r.files].sort((a,b)=>b.ranges.length-a.ranges.length);
+  el('changes').replaceChildren(...files.map(f=>{
+    const d=item('div','','entry'), n=f.ranges.length;
+    d.append(item('b',f.file.split('/').pop()),item('span',n?n+' 处　T+5 → T+30':'保持原文',n?'':'same'));
+    if(n){
+     const chips=item('div','','chips');
+     for(const e of f.ranges)chips.append(item('code','['+e.before.join(', ')+') → ['+e.after.join(', ')+')'));
+     d.append(chips)
+    }
+    return d
+  }));
+  el('meta').textContent='配对块 '+r.pair_id.slice(0,10)+'　·　样本 '+r.sample_id.slice(0,10)+'　·　尝试 '+r.attempt_id.slice(0,10)+'　·　工具返回和请求上下文均不适用';
+  el('receipt').textContent=JSON.stringify({plan_id:data.manifest.plan_id,...r},null,2);
+  index()
+ }
+ show(attempts[attempts.length-1])
+}
+el('trial').onchange=()=>select(group);select(group);
+</script></body></html>

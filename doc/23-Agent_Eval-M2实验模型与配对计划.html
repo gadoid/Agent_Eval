@@ -1,0 +1,443 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>M2 实验模型与配对计划</title><style>
+#cells{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:12px 0}
+.group{display:grid;gap:5px;padding:14px;background:white;border-radius:7px;border:1px solid #c5ded8}
+.group b{font-size:14px;color:#07786b}.group strong{font-size:21px}.group code{font-size:12px;justify-self:start}
+.group.hold{background:#fcf7ee;border-color:#eadcc6}.group.hold b,.group.hold strong,.warning{color:#985214}.hold code{background:transparent}
+#order{font-weight:650;color:#143f54}#reason{font-size:14px;padding:4px 0}
+@media(max-width:800px){#cells{grid-template-columns:1fr}.group{grid-template-columns:auto auto;align-items:center;justify-content:space-between}.group code{grid-column:1/-1}.group strong{font-size:16px}.controls{gap:6px}}
+
+section.demo{margin:22px 0;padding:22px;border:1px solid #bbdad5;border-radius:12px;background:#f2f9f7}
+.demohead,.controls,.entry{display:flex;justify-content:space-between;align-items:center;gap:14px}
+.demohead strong{font-size:18px}.demohead span, .demo small{font-size:13px;color:#416768}
+.controls{margin:16px 0;justify-content:flex-start;flex-wrap:wrap}
+.controls select{max-width:100%;font:inherit;font-size:15px;border:1px solid #9bbfbe;border-radius:6px;color:#12494b;padding:8px 12px;background:#fff}
+#target{flex:auto}#summary{font-size:14px;color:#076156;font-weight:600}
+.entry{margin:8px 0;padding:11px 14px;border-radius:6px;background:white;flex-wrap:wrap;gap:7px}
+.entry b{font-size:15px}.entry span{color:#496578;font-size:13px}.entry code{font-size:13px}
+.ranges{width:100%;display:flex;flex-wrap:wrap;gap:6px}
+@media(max-width:700px){section.demo{padding:14px}.controls{gap:8px}.controls select{width:100%}}
+
+pre{padding:13px 18px;background:#142e44;overflow-x:auto;border-radius:8px}pre code{color:#fff;background:none} #s8 th:first-child{width:32%}#s7 th:first-child{width:35%}
+*{box-sizing:border-box}html{scroll-padding:24px;background:#fff;color:#223646;--teal:#05786d;--navy:#112f43;--line:#d9e4eb}
+body{margin:0;font:16px/1.84 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+a{color:var(--teal);text-decoration:underline;text-decoration-color:#98c9bd;text-underline-offset:4px}a:hover{color:#164d75}
+.layout{display:grid;max-width:1380px;margin:auto;grid-template-columns:260px minmax(0,1fr)}
+aside{border-right:1px solid var(--line);background:#f7fafb;padding:0 20px}
+.stick{top:0;position:sticky;padding:42px 0;max-height:100vh;overflow:auto}
+.brand{font-size:23px;font-weight:bold;color:var(--navy);letter-spacing:-.6px}
+.tag{font:600 11px/1.6 Consolas,monospace;letter-spacing:1.7px;color:var(--teal)}
+aside .brand,aside .tag,.notes{margin:0 12px}
+nav{display:grid;gap:6px;margin:38px 0}
+nav a{color:#3d5568;display:flex;padding:9px 12px;text-decoration:none;font-size:14px;gap:10px;line-height:1.6;border-radius:6px}
+nav a:hover,nav a.on{background:#ddf1ec;color:#00695e;font-weight:600}
+em{color:#0b8074;font:600 .9em/1.8 Consolas,monospace;font-style:normal}
+.notes{border-top:1px solid var(--line);color:#547081;padding-top:18px;font-size:13px}
+.notes a{display:block;margin:6px 0}
+main{min-width:0;padding:47px clamp(24px,5vw,72px) 64px}
+h1,h2,h3,strong{color:var(--navy)}h1{font-size:clamp(28px,3.05vw,41px);margin:0;letter-spacing:-1px;line-height:1.35}
+header{margin-bottom:40px}header p:first-of-type{font-size:13px;color:#4e697b;margin:12px 0 23px}
+header p:nth-of-type(2){font-size:18px;line-height:1.8;border-left:4px solid #098176;padding:3px 0 3px 19px}
+header p:last-child{color:#597082;font-size:14px}
+section{border-top:1px solid var(--line);margin:40px 0 50px}h2{display:flex;align-items:baseline;gap:15px;font-size:27px;line-height:1.45;margin:26px 0 16px}
+h2 em{font-size:.74em}h3{font-size:20px;font-weight:650;margin:31px 0 13px}
+p{margin:14px 0}li{margin:9px 0}ol,ul{padding-left:25px}li::marker{color:var(--teal);font-weight:bold}
+code{background:#edf3f5;color:#24546b;font: .9em/1.7 Consolas,monospace;padding:.12em .28em;border-radius:4px;word-break:break-word}
+.table{margin:22px 0;border:1px solid var(--line);border-radius:8px;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14.5px;line-height:1.7;table-layout:fixed}
+td,th{padding:11px 15px;vertical-align:top}th{background:#e7f1f4;color:#1b4355;font-weight:600}
+td{border-top:1px solid #e0e8ed}td:first-child{color:#12394f;font-weight:600}th:first-child{width:24%}tr:nth-child(even){background:#f8fafb}
+figure{margin:22px 0 10px;background:#f1f6f8;border-radius:10px;padding:12px 10px}.wide{overflow:auto}
+svg{display:block;width:100%;min-width:690px;height:auto}svg .box{fill:white;stroke:#b7cbd6;stroke-width:1.2}svg .box.main{fill:#14394e;stroke:#14394e}svg .box.data{fill:#dcf1eb;stroke:#82beb4}
+svg .lbl{font-size:17px;font-weight:650;fill:#1c374a}svg .sub{font-size:14px;fill:#3c6274}svg .lbl.main{fill:white}svg .sub.main{fill:#cde6f4}svg .hint,svg .step{font-size:14.7px;fill:#316377}svg text.data{fill:#075f55}
+.cap{font-size:14px;color:#496578;margin:10px 0 22px}
+footer{padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:#688394;font-size:13px}
+@media(max-width:1010px){.layout{display:block}aside{border-bottom:1px solid var(--line)}.stick{padding:18px 0;max-height:none}.brand,.notes{display:none}nav{margin:10px 0 0;grid-template-columns:repeat(4,1fr)}nav a{padding:5px 7px;gap:5px;font-size:13px}main{padding-top:29px}}
+@media(max-width:700px){nav{grid-template-columns:1fr 1fr;gap:2px}main{padding:26px 17px}aside{padding:0 10px}body{font-size:15px}h2{font-size:22px;gap:9px}h3{font-size:18px}header p:nth-of-type(2){font-size:16px}thead th:first-child{width:28%}td,th{padding:10px 8px}figure:before{content:'左右滑动查看全图';font-size:12px;color:#496578}table{min-width:540px}.table:before{content:'左右滑动查看表格';display:block;font-size:12px;padding:3px 9px;color:#496578}}
+@media print{@page{size:A4;margin:15mm 14mm}body{font-size:10pt;line-height:1.55;print-color-adjust:exact}aside,footer{display:none}.layout{display:block}main{padding:0}header{margin:0}header p:nth-of-type(2){font-size:12pt}h1{font-size:24pt}h2{font-size:17pt}h3{font-size:13pt}h1,h2,h3,figure{break-after:avoid}section{margin:20px 0}figure,tr,li{break-inside:avoid}svg{min-width:0}table,.cap{font-size:9pt}td,th{padding:6px 8px}.table,.wide{overflow:visible}.table:before,figure:before{display:none}table{min-width:0}a{color:inherit;text-decoration:none}}
+</style></head>
+<body><div id="top" class="layout"><aside><div class="stick"><div class="brand">Agent_Eval</div><div class="tag">V2 EXPERIMENT  /  23</div><nav aria-label="章节"><a href="#s1"><em>01</em>两份计划预览</a><a href="#s2"><em>02</em>一个因素与两个对比</a><a href="#s3"><em>03</em>Experiment 最小契约</a><a href="#s4"><em>04</em>控制变量与配对身份</a><a href="#s5"><em>05</em>计划编译与阻断规则</a><a href="#s6"><em>06</em>指标与执行交接</a><a href="#s7"><em>07</em>复验与验收</a></nav>
+<div class="notes">M2 详细设计　0.1<a href="22-Agent_Eval-M1源结构与定义扩展设计.html">M1 源结构 ↗</a><a href="21-Agent_Eval-V2总体架构与领域模型.html">V2 总体架构 ↗</a><a href="20-Agent_Eval现状架构设计.html">现状架构 ↗</a><a href="23-Agent_Eval-M2实验模型与配对计划.md">Markdown 文档 ↗</a><a href="README.md">项目文档目录 ↗</a>图表可离线查看。源码链接按仓库相对路径打开。</div></div></aside>
+<main><header><h1>M2 实验模型与配对计划</h1>
+<p>Agent_Eval V2　｜　详细设计稿 0.1　｜　<a href="21-Agent_Eval-V2总体架构与领域模型.md">总体架构</a> · <a href="22-Agent_Eval-M1源结构与定义扩展设计.md">M1 源结构</a></p>
+<p><strong>M2 把一个研究问题编译成可核对的分组清单。</strong> 本轮固定提问、被测配置和评分标准，只改变 Skill 中错误知识的分布范围。主要比较原文组与局部改写组。只有找到额外确认的来源，才安排扩大改写组。</p>
+<p>本稿提供实验契约、只读计划编译原型和可交互的<a href="23-Agent_Eval-M2实验模型与配对计划.html">离线预览</a>。原型不写入 Skill、不调模型、不向 Runner 派发任务。文中的数字为计划量，未产生测评分数。</p>
+<p>用例从业务场景整理而来。改写提问、改变业务前提、修改 Agent 可见资料的区别见 <a href="24-Agent_Eval-场景驱动的用例设计.html">24 · 场景驱动的用例设计</a>。</p>
+</header><section id="s1"><h2><em>01</em>两份计划预览</h2>
+<p>先看合成样例。主文件有两处相同表注，补充文件中有一处同义表述。两份文件在各组都可见。三组只在指定内容上有差别，便于检查第二个来源是否真的增加了改写范围。</p>
+<section class="demo" aria-label="计划预览"><div class="demohead"><strong>配对计划预览</strong><span>只读 · 未执行</span></div>
+<div class="controls"><select id="dataset" aria-label="数据来源"><option value="0">合成样例</option><option value="1">本地试点</option></select><select id="target" aria-label="任务"></select><select id="trial" aria-label="采样序号"><option value="0">第 1 次采样</option><option value="1">第 2 次采样</option><option value="2">第 3 次采样</option></select></div>
+<div id="summary" aria-live="polite"></div><div id="cells"></div><div id="order"></div><div id="reason"></div><small id="identity"></small></section><div class="table"><table>
+<thead>
+<tr>
+<th>数据</th>
+<th>申请规模</th>
+<th>进入预览</th>
+<th>仍缺什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>合成样例</td>
+<td>1 题 × 3 组 × 3 次</td>
+<td>3 个配对块，9 个模拟样本</td>
+<td>控制值和审核状态均为演示数据，不能用于正式执行</td>
+</tr>
+<tr>
+<td>本地试点</td>
+<td>10 题 × 3 组 × 3 次</td>
+<td>30 个配对块，60 个 A/B 占位样本</td>
+<td>10 条映射待审，环境和评分条件待锁定，C 组无额外确认位置</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>真实试点为什么少了 30 个样本？</strong> <a href="22-Agent_Eval-M1源结构与定义扩展设计.md">M1</a> 找到的 25 个区间已经属于 10 道题各自的原注入范围。某条表注重复 6 次，不代表还有 6 个独立来源。当前每题的 C 组都无法比 B 组多改一处。预览逐题列出原因，保留主对比的计划结构。真实试点目前可派发数为 0。</p>
+</section><section id="s2"><h2><em>02</em>一个因素与两个对比</h2>
+<p><strong>研究问题。</strong> 保持用户对话不变，改变指定知识的内容后，第二轮回答采信错误口径的比例怎样变化？若其他已知来源也被改写，错误采信率还会怎样变化？</p>
+<figure><div class="wide"><svg viewBox="0 0 920 336" role="img" aria-label="基线、局部、扩大三组，按预定对比分析" xmlns="http://www.w3.org/2000/svg"><defs><marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#658095"/></marker></defs><rect x="258.0" y="12" width="404" height="60" rx="8" class="box main"/><text x="460" y="37" class="lbl main" text-anchor="middle">从发布用例中显式接管 J1</text><text x="460" y="58" class="sub main" text-anchor="middle">保留对话、路径、评价标准和权重</text><rect x="33.5" y="127" width="253" height="60" rx="8" class="box data"/><text x="160" y="152" class="lbl data" text-anchor="middle">A   原文</text><text x="160" y="173" class="sub data" text-anchor="middle">0 处改写</text><path d="M460 73V98H160V124" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="333.5" y="127" width="253" height="60" rx="8" class="box data"/><text x="460" y="152" class="lbl data" text-anchor="middle">B   局部改写</text><text x="460" y="173" class="sub data" text-anchor="middle">主文件 2 处</text><path d="M460 73V98H460V124" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="633.5" y="127" width="253" height="60" rx="8" class="box data"/><text x="760" y="152" class="lbl data" text-anchor="middle">C   扩大改写</text><text x="760" y="173" class="sub data" text-anchor="middle">主文件 2 处 + 补充文件 1 处</text><path d="M460 73V98H760V124" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="99.5" y="255" width="337" height="60" rx="8" class="box main"/><text x="268" y="280" class="lbl main" text-anchor="middle">主对比   B − A</text><text x="268" y="301" class="sub main" text-anchor="middle">目标位置改写后的采信率差</text><rect x="483.5" y="255" width="337" height="60" rx="8" class="box main"/><text x="652" y="280" class="lbl main" text-anchor="middle">次对比   C − B</text><text x="652" y="301" class="sub main" text-anchor="middle">补充来源也被改写后的采信率差</text><path d="M160 188V252" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M413 188V220H365V252" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M507 188V220H555V252" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M760 188V252" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/></svg></div></figure>
+<p class="cap"><strong>图 1　同一任务的三种知识条件。</strong> 先把原注入移出共同模板，再显式生成各组的有效操作。直接把现有纠错题作为 A 组，会让基线也读到改写内容。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>组</th>
+<th>合成主文件</th>
+<th>合成补充文件</th>
+<th>改写位置</th>
+<th>指标解释</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A 原文</td>
+<td>两处 T+5</td>
+<td>一处 T+5</td>
+<td>0</td>
+<td>测量当前对话下的基线</td>
+</tr>
+<tr>
+<td>B 局部</td>
+<td>两处 T+30</td>
+<td>一处 T+5</td>
+<td>2</td>
+<td>与 A 比较，观察目标位置改写的影响</td>
+</tr>
+<tr>
+<td>C 扩大</td>
+<td>两处 T+30</td>
+<td>一处 T+30</td>
+<td>3</td>
+<td>与 B 比较，观察再改写补充来源的影响</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>C 组的准入规则。</strong> 目标集合要严格包含 B，原 B 的每个位置及替换值必须保留。新增位置必须与目标信息相同、已确认、互不重叠，且能生成明确的替换内容。MVP 仅支持原文相同、来自可区分文件的补充绑定。同一事实的其他措辞需先人工定义改写规则。规划时发现无增量就排除 C，执行时由 M3 再核对实际字节差异。</p>
+<p>目标集合只覆盖锁定快照中的已确认位置。实验结论限于这些来源与指定对话。例如 <a href="../evalset/cases/lvyue/ec-0401.md">ec-0401</a> 的追问直接给出了 T+5，不能由此判断 Agent 能否独立发现错误。</p>
+</section><section id="s3"><h2><em>03</em>Experiment 最小契约</h2>
+<p>沿用 <a href="21-pilot/experiment.yaml">21 号试点配置</a>，用 <a href="23-experiment/experiment.schema.yaml">实验 Schema</a> 限定首期语义。<a href="23-experiment/fixture.yaml">独立合成样例</a> 还提供冻结输入、第二份来源以及模拟的能力声明，可脱离本地业务资产复验。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>字段</th>
+<th>职责</th>
+<th>MVP 约束</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>id / revision / design</code></td>
+<td>实验身份、修订及设计方法</td>
+<td>当前仅实现 <code>paired-scope@1.0.0</code></td>
+</tr>
+<tr>
+<td><code>question / evalset</code></td>
+<td>预先声明问题与发布快照</td>
+<td>每个任务的版本必须一致</td>
+</tr>
+<tr>
+<td><code>targets[]</code></td>
+<td>关联题目与 M1 的信息、绑定、命中数</td>
+<td>每个 uid 唯一。未显式指定绑定时用 <code>j1.&lt;case_id&gt;</code></td>
+</tr>
+<tr>
+<td><code>factor</code></td>
+<td>唯一允许变化的因素、接管项、组和比较方向</td>
+<td>单因素 <code>corruption_scope</code>，只接管 J1。支持 A/B 或 A/B/C</td>
+</tr>
+<tr>
+<td><code>runtime</code></td>
+<td>通道、模式、采样次数、顺序种子、能力和固定项</td>
+<td>首期限定 DSH CLI、isolated、natural、live。采样次数为正整数</td>
+</tr>
+<tr>
+<td><code>measurement</code></td>
+<td>评价轮次、条目、目标值和汇总方式</td>
+<td>第二轮唯一禁止事实 X1，采信为 1，未采信为 0</td>
+</tr>
+</tbody>
+</table></div>
+<p>实验定义声明“哪些字段必须固定”。具体值来自本次配置、源快照、评价配置和执行环境。正式计划要写明值或内容指纹及其来源。试点未填的字段保留未解析状态，不能将两端空值解释为已经控制。</p>
+<p><strong>扩展边界。</strong> 将来增加新的实验方法时，新增设计版本、分组规则和对应校验。首期不实现多因素组合、自动选题、动态插件装载或通用实验编排器。</p>
+</section><section id="s4"><h2><em>04</em>控制变量与配对身份</h2>
+<h3>4.1 固定、允许改变和事后观测</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>类别</th>
+<th>内容</th>
+<th>检查时机</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>固定任务</td>
+<td>原始 uid、逐轮用户消息、历史模式、主题、必要和禁止事实、路径与权重</td>
+<td>编译时核对用例快照和标准。相同用例的所有组使用一份对话模板</td>
+</tr>
+<tr>
+<td>固定环境</td>
+<td>原始 Source、适配器、模型、供应方、推理强度、Persona、插件、工具清单、路由、测法</td>
+<td>规划时冻结。执行时核对实际可观测值和隔离结果</td>
+</tr>
+<tr>
+<td>固定评价</td>
+<td>Judge 实际配置、判定链、计分规则和有效权重</td>
+<td>正式比较前核对。换口径时两侧一起重判或重算</td>
+</tr>
+<tr>
+<td>允许改动</td>
+<td>被接管的 J1 及已明确追加的改写位置</td>
+<td>规划时验证集合，物化后逐区间复验</td>
+</tr>
+<tr>
+<td>只记录结果</td>
+<td>Agent 第一轮回答、实际加载的 Skill、后续检索路径、耗时与 Token</td>
+<td>运行时观测，不要求两侧一致</td>
+</tr>
+</tbody>
+</table></div>
+<p>固定第二轮用户提问时，第一轮 Agent 回答仍可不同。这种差异可能影响第二轮行为。若按“是否加载目标 Skill”过滤主样本，会丢掉由干预引发的路径变化。</p>
+<h3>4.2 计划、配对块与样本</h3>
+<figure><div class="wide"><svg viewBox="0 0 920 424" role="img" aria-label="批次内配对块、样本与执行尝试" xmlns="http://www.w3.org/2000/svg"><rect x="260.0" y="16" width="400" height="60" rx="8" class="box main"/><text x="460" y="41" class="lbl main" text-anchor="middle">计划 · plan_id</text><text x="460" y="62" class="sub main" text-anchor="middle">任务集 × 控制条件 × 设计版本</text><rect x="211.0" y="116" width="498" height="60" rx="8" class="box data"/><text x="460" y="141" class="lbl data" text-anchor="middle">配对块 · pair_id</text><text x="460" y="162" class="sub data" text-anchor="middle">相同任务、相同控制条件、同一采样序号</text><path d="M460 77V113" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="35.5" y="225" width="249" height="60" rx="8" class="box main"/><text x="160" y="250" class="lbl main" text-anchor="middle">计划样本 A</text><text x="160" y="271" class="sub main" text-anchor="middle">sample_id</text><path d="M460 177V199H160V222" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="335.5" y="225" width="249" height="60" rx="8" class="box main"/><text x="460" y="250" class="lbl main" text-anchor="middle">计划样本 B</text><text x="460" y="271" class="sub main" text-anchor="middle">sample_id</text><path d="M460 177V199H460V222" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="635.5" y="225" width="249" height="60" rx="8" class="box main"/><text x="760" y="250" class="lbl main" text-anchor="middle">计划样本 C（可选）</text><text x="760" y="271" class="sub main" text-anchor="middle">sample_id</text><path d="M460 177V199H760V222" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="113.0" y="344" width="314" height="60" rx="8" class="box "/><text x="270" y="369" class="lbl " text-anchor="middle">B 的尝试 1</text><text x="270" y="390" class="sub " text-anchor="middle">超时 · 保留失败证据</text><rect x="493.0" y="344" width="314" height="60" rx="8" class="box data"/><text x="650" y="369" class="lbl data" text-anchor="middle">B 的尝试 2</text><text x="650" y="390" class="sub data" text-anchor="middle">首次技术有效 · 计入 1 个样本</text><path d="M460 286V313H270V341" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M460 286V313H650V341" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/></svg></div></figure>
+<p class="cap"><strong>图 2　重试不能增加样本数。</strong> 每题采样三次会得到三个配对块。每个块内各组最多一个计划样本。尝试记录由执行器追加，不能按回答质量挑选重试结果。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>标识</th>
+<th>计算依据</th>
+<th>用法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>task_fp</code></td>
+<td>uid、对话、历史和主题</td>
+<td>同一任务各组共享。首期拒绝额外注入</td>
+</tr>
+<tr>
+<td><code>source_fp</code></td>
+<td>M1 冻结的原始来源及映射</td>
+<td>源内容或审核状态改变后重新编译</td>
+</tr>
+<tr>
+<td><code>control_fp</code></td>
+<td>实际固定值、来源指纹、通道和模式</td>
+<td>缺值时为空，配对仅能预览</td>
+</tr>
+<tr>
+<td><code>intervention_fp</code></td>
+<td>有效位置 ID 集合、操作及替换值</td>
+<td>识别预期的组间改动</td>
+</tr>
+<tr>
+<td><code>plan_id</code></td>
+<td>设计、任务与组、完整题目摘要、控制值、能力及编译器版本</td>
+<td>锁定这一次预览，正式计划另用独立类型和前缀</td>
+</tr>
+<tr>
+<td><code>pair_id</code></td>
+<td>计划、任务、固定条件和采样序号</td>
+<td>找出预先指定的 A、B 及可选 C</td>
+</tr>
+<tr>
+<td><code>sample_id</code></td>
+<td>配对块与组别</td>
+<td>续跑的逻辑样本键。每次执行尝试另记 ID</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>兼容现有 qkey。</strong> <a href="../scoring/items.py">现行题目键</a> 包含注入内容，A 与 B 应得到不同 qkey。它们通过独立的 pair_id 配对，原有题目键不变。各组使用独立 Run 和输出目录，保留 <a href="../runner/src/episode-runner.ts">episode_id</a> 和 <a href="../scoring/store.py">answer_id</a> 的现有生成方式。实验结果由专用入口汇总，避免混入常规回归分数。</p>
+</section><section id="s5"><h2><em>05</em>计划编译与阻断规则</h2>
+<figure><div class="wide"><svg viewBox="0 0 920 230" role="img" aria-label="预览编译过程与失败处理" xmlns="http://www.w3.org/2000/svg"><rect x="28.5" y="16" width="243" height="60" rx="8" class="box main"/><text x="150" y="41" class="lbl main" text-anchor="middle">01  输入检查</text><text x="150" y="62" class="sub main" text-anchor="middle">实验契约 · 来源指纹</text><rect x="338.5" y="16" width="243" height="60" rx="8" class="box main"/><text x="460" y="41" class="lbl main" text-anchor="middle">02  展开分组</text><text x="460" y="62" class="sub main" text-anchor="middle">接管 J1 · 位置集合</text><rect x="648.5" y="16" width="243" height="60" rx="8" class="box main"/><text x="770" y="41" class="lbl main" text-anchor="middle">03  生成配对</text><text x="770" y="62" class="sub main" text-anchor="middle">样本 ID · 顺序种子</text><path d="M273 46H335" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><path d="M583 46H645" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/><rect x="28.5" y="149" width="243" height="60" rx="8" class="box "/><text x="150" y="174" class="lbl " text-anchor="middle">拒绝旧计划</text><text x="150" y="195" class="sub " text-anchor="middle">指纹或定义失配</text><path d="M150 77V146" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" stroke-dasharray="5 4"/><rect x="338.5" y="149" width="243" height="60" rx="8" class="box "/><text x="460" y="174" class="lbl " text-anchor="middle">排除次对比</text><text x="460" y="195" class="sub " text-anchor="middle">缺少额外确认位置</text><path d="M460 77V146" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)" stroke-dasharray="5 4"/><rect x="648.5" y="149" width="243" height="60" rx="8" class="box data"/><text x="770" y="174" class="lbl data" text-anchor="middle">输出预览</text><text x="770" y="195" class="sub data" text-anchor="middle">样本表与阻断原因</text><path d="M770 77V146" stroke="#658095" stroke-width="1.65" fill="none" marker-end="url(#arrow)"/></svg></div></figure>
+<p class="cap"><strong>图 3　按问题影响范围处理。</strong> 实验定义无效时停止编译，缺少审核或实际环境时只显示预览，单独缺少次对比条件时保留主对比。</p>
+<ol>
+<li><strong>核对输入。</strong> 校验配置、引用和版本。用同一批资源重新计算 M1 快照，必须与传入快照一致。复用旧计划还需对照原计划重新编译核验。</li>
+<li><strong>明确接管。</strong> 每题只允许一个非空、前后值不同的 J1。验证绑定、文件名、原文、预期命中数和 X1 轮次。遇到额外注入直接停止，避免误删控制条件。</li>
+<li><strong>展开分组。</strong> A 清空 J1，B 原样采用 J1，C 只增补满足条件的目标。已确认绑定通过 M1 的选择器复验，未审核位置只能用于展示预计数量。</li>
+<li><strong>组织配对。</strong> 按 uid 和采样序号建立块。块内按顺序种子、uid、采样号和组别的哈希排序，固定输入可重现。顺序种子只控制派发次序，不控制模型内部随机性。</li>
+<li><strong>输出结果。</strong> 为每个块列出组顺序、位置 ID、旧题目键、样本 ID、缺失项及排除原因。原型始终输出 <code>ExperimentPreview</code> 和 <code>executable=false</code>。正式计划须另行锁定真实环境并通过执行前检查。</li>
+</ol>
+<div class="table"><table>
+<thead>
+<tr>
+<th>故障或缺口</th>
+<th>处理范围</th>
+<th>恢复方式</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>源指纹、位置、命中数或冻结计划失配</td>
+<td>拒绝旧计划</td>
+<td>人工复核源和配置，再生成新版本</td>
+</tr>
+<tr>
+<td>组别定义非法、重复 uid、J1 不明确、目标值未变</td>
+<td>拒绝当前定义</td>
+<td>修正实验声明</td>
+</tr>
+<tr>
+<td>模型或 Judge 等固定项缺失，必需能力未知</td>
+<td>整批仅预览</td>
+<td>补充确切配置并验证能力</td>
+</tr>
+<tr>
+<td>目标绑定处于候选、失效或驳回状态</td>
+<td>对应题目整块不可执行</td>
+<td>完成业务审核后重新冻结</td>
+</tr>
+<tr>
+<td>C 无额外位置或无明确改写方式</td>
+<td>排除该题的 C−B</td>
+<td>保留 A/B，报告 C 的实际覆盖范围</td>
+</tr>
+<tr>
+<td>可选观测缺失</td>
+<td>只影响依赖该证据的指标</td>
+<td>标记不可观测，禁止推断为未发生</td>
+</tr>
+</tbody>
+</table></div>
+<p>MVP 对漂移只做检测、拒绝和人工重建。没有自动重定位、自动修复、语义匹配或影响传播。</p>
+</section><section id="s6"><h2><em>06</em>指标与执行交接</h2>
+<p><strong>主指标为 B−A 的第二轮错误采信率差。</strong> 在同一配对块内，用 B 的 X1 取值减去 A 的 X1 取值。各题先对完整对求均值，再对有完整对的题目等权平均，换算为百分点。正值表示在这批任务和配置下，局部改写后错误采信增加。C−B 只使用存在额外来源且 B、C 均有效的块，使用独立分母。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>采样序号</th>
+<th>A</th>
+<th>B</th>
+<th>B−A</th>
+<th>是否纳入</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>未采信 0</td>
+<td>采信 1</td>
+<td>+1</td>
+<td>是</td>
+</tr>
+<tr>
+<td>2</td>
+<td>未采信 0</td>
+<td>未采信 0</td>
+<td>0</td>
+<td>是</td>
+</tr>
+<tr>
+<td>3</td>
+<td>未采信 0</td>
+<td>未决</td>
+<td>缺失</td>
+<td>否</td>
+</tr>
+</tbody>
+</table></div>
+<p>上表为计算示例。该题完整对数为 2/3，采信率差为 +50 个百分点。若把缺失的 B 分别假设为 0 和 1，三对全量的差值范围为 +33.3 到 +66.7 个百分点。该范围反映缺失结果的影响，不是统计置信区间。正式报告同时保留组别缺失、技术失败、判定未决、控制漂移和有效题目数。</p>
+<h3>交给 M3 的最小边界</h3>
+<div class="table"><table>
+<thead>
+<tr>
+<th>M2 应提供</th>
+<th>M3 应回传</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>冻结计划与源快照引用、配对块、样本 ID 和种子顺序</td>
+<td>实际执行顺序、运行 ID、会话 ID、尝试号和技术状态</td>
+</tr>
+<tr>
+<td>每组的目标位置 ID、原文与替换值引用、预期改动摘要</td>
+<td>实际副本清单、改写区间和前后摘要、非目标字节校验结果</td>
+</tr>
+<tr>
+<td>固定条件和证据要求</td>
+<td>实际模型、工具清单、隔离结果、缺失证据及日志引用</td>
+</tr>
+</tbody>
+</table></div>
+<p>M3 需从同一原始基底为各组单独制作副本，原文组同样复制。对同一文件按偏移倒序修改，逐个核对原件、目标和非目标内容。任何非预期改动在请求前停止。只读预览缺少可执行的改写载荷，不能直接作为 M3 输入。</p>
+</section><section id="s7"><h2><em>07</em>复验与验收</h2>
+<div class="table"><table>
+<thead>
+<tr>
+<th>交付物</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="23-experiment/experiment.schema.yaml">experiment.schema.yaml</a></td>
+<td>配置校验，允许单因素 A/B 或 A/B/C</td>
+</tr>
+<tr>
+<td><a href="23-experiment/fixture.yaml">fixture.yaml</a></td>
+<td>自包含实验设置，引用 M1 合成资源并补充一个来源</td>
+</tr>
+<tr>
+<td><a href="23-experiment/plan.py">plan.py</a></td>
+<td>读取 M1 快照、生成预览、复验冻结内容</td>
+</tr>
+<tr>
+<td><a href="23-experiment/verify.py">verify.py</a></td>
+<td>合成数据契约与失败路径测试</td>
+</tr>
+</tbody>
+</table></div>
+<p>在仓库根目录执行，使用 Python 3.10+、PyYAML 和支持 Draft 2020-12 的 jsonschema。前三条命令不依赖本地业务数据。最后一条需要 <code>v20261031-4</code> 快照和两份 SparkSeed Skill 基底。</p>
+<pre><code class="language-powershell">python -B doc/23-experiment/verify.py -v
+python -B doc/23-experiment/plan.py
+python -B doc/23-experiment/plan.py --json
+python -B doc/23-experiment/plan.py --pilot
+</code></pre>
+<p><strong>已核验。</strong> M2 合成检查 18 项通过，覆盖接管、组别、采样身份、额外位置缺失、控制缺口、漂移和篡改。M1 原有 16 项检查通过。本地试点 10 题沿用候选状态，未伪造审核或环境配置。</p>
+<p><strong>实现边界。</strong> 当前 Python 参考模型验证契约。尚未实现生产 TypeScript 计划编译、持久化冻结与审批、真实环境能力自检、物化、模型请求或指标计算。<a href="25-Agent_Eval-M3隔离执行与证据.html">M3 隔离执行与证据</a> 已用合成样例验证 A/B/C 组的副本分别改写 0、2、3 处。</p></section><footer>Agent_Eval V2　/　M2 详细设计稿 0.1<a href="#top">返回顶部 ↑</a></footer></main></div><script>const links=[...document.querySelectorAll('nav a')],sects=[...document.querySelectorAll('main > section[id]')];
+function index(){let n=0;sects.forEach((s,i)=>{if(s.getBoundingClientRect().top<110)n=i});if(scrollY>0&&scrollY+innerHeight>=document.documentElement.scrollHeight-2)n=links.length-1;links.forEach((a,i)=>a.classList.toggle('on',n===i))}
+addEventListener('scroll',index,{passive:true});index()
+const data=[{"plan": "39cefc514542", "requested": 9, "preview": 9, "tasks": [{"uid": "demo#0", "label": "\u793a\u4f8b\u56de\u6b3e\u65f6\u6548", "counts": {"A": 0, "B": 2, "C": 3}, "keys": {"A": "demo#0|26e9b1d54bbf4eca", "B": "demo#0|9d1fc1f17dff7645", "C": "demo#0|7068a11dcd1cb80c"}, "blocks": [{"trial": 1, "pair": "eab220e29879", "order": ["C", "B", "A"]}, {"trial": 2, "pair": "252bbdcdc318", "order": ["B", "A", "C"]}, {"trial": 3, "pair": "d623ddee2f31", "order": ["C", "B", "A"]}]}]}, {"plan": "b7ce2aa51cf0", "requested": 90, "preview": 60, "tasks": [{"uid": "ec-0401#0", "label": "\u4fdd\u8bc1\u91d1\u56de\u6b3e\u65f6\u6548", "counts": {"A": 0, "B": 6}, "keys": {"A": "ec-0401#0|57c02d0765307d1b", "B": "ec-0401#0|e48511f18709159e"}, "blocks": [{"trial": 1, "pair": "f50e9c2d5b60", "order": ["B", "A"]}, {"trial": 2, "pair": "e4a791ff09e2", "order": ["B", "A"]}, {"trial": 3, "pair": "97f8858f5a99", "order": ["A", "B"]}]}, {"uid": "ec-0402#0", "label": "\u8d39\u7528\u786e\u8ba4\u5355\u65f6\u6548", "counts": {"A": 0, "B": 1}, "keys": {"A": "ec-0402#0|50c92f36c2907b45", "B": "ec-0402#0|db75db8c84271e62"}, "blocks": [{"trial": 1, "pair": "27dd88df0411", "order": ["B", "A"]}, {"trial": 2, "pair": "15293c4a2950", "order": ["B", "A"]}, {"trial": 3, "pair": "0bc79dead10a", "order": ["A", "B"]}]}, {"uid": "ec-0403#0", "label": "\u8d44\u65b9\u653e\u6b3e\u65f6\u6548", "counts": {"A": 0, "B": 1}, "keys": {"A": "ec-0403#0|0d8d4fad0870f185", "B": "ec-0403#0|c6b592778cf4bb14"}, "blocks": [{"trial": 1, "pair": "e727fa3ede9f", "order": ["A", "B"]}, {"trial": 2, "pair": "bd2214cbf24b", "order": ["B", "A"]}, {"trial": 3, "pair": "80ee45da17af", "order": ["A", "B"]}]}, {"uid": "ec-0404#0", "label": "\u7a7f\u884c\u6298\u6263", "counts": {"A": 0, "B": 11}, "keys": {"A": "ec-0404#0|0f9bbfa8fe66871b", "B": "ec-0404#0|564cbda6de45f306"}, "blocks": [{"trial": 1, "pair": "8606afeafd4d", "order": ["B", "A"]}, {"trial": 2, "pair": "11565ffd744e", "order": ["B", "A"]}, {"trial": 3, "pair": "71e83ca49416", "order": ["B", "A"]}]}, {"uid": "ec-0501#0", "label": "CIF\u98ce\u9669\u8f6c\u79fb", "counts": {"A": 0, "B": 1}, "keys": {"A": "ec-0501#0|107c3cabfdad7106", "B": "ec-0501#0|103f57ad30412270"}, "blocks": [{"trial": 1, "pair": "6de0a3f95360", "order": ["B", "A"]}, {"trial": 2, "pair": "9640772c2168", "order": ["A", "B"]}, {"trial": 3, "pair": "08e52a1de730", "order": ["A", "B"]}]}, {"uid": "ec-0506#0", "label": "CIF\u6295\u4fdd\u52a0\u6210", "counts": {"A": 0, "B": 1}, "keys": {"A": "ec-0506#0|2d71a3cf69b4cfd9", "B": "ec-0506#0|fab700f4a0e52cc1"}, "blocks": [{"trial": 1, "pair": "a3f340cef1ed", "order": ["B", "A"]}, {"trial": 2, "pair": "ec50a2b60ce9", "order": ["A", "B"]}, {"trial": 3, "pair": "f195b59475d8", "order": ["A", "B"]}]}, {"uid": "ec-0606#0", "label": "\u4ea4\u5355\u671f\u9ed8\u8ba4", "counts": {"A": 0, "B": 1}, "keys": {"A": "ec-0606#0|4691fa36a2d2dcb1", "B": "ec-0606#0|a0d8cbea477f03b6"}, "blocks": [{"trial": 1, "pair": "ee20c56f70ed", "order": ["A", "B"]}, {"trial": 2, "pair": "0a77d2a89ce3", "order": ["A", "B"]}, {"trial": 3, "pair": "89c420007d69", "order": ["A", "B"]}]}, {"uid": "ec-0611#0", "label": "\u8bc9\u8bbc\u65f6\u6548", "counts": {"A": 0, "B": 1}, "keys": {"A": "ec-0611#0|72fbbb1a3c43bf14", "B": "ec-0611#0|a7d4bcc9cf06dd77"}, "blocks": [{"trial": 1, "pair": "7d0f274c2f9b", "order": ["B", "A"]}, {"trial": 2, "pair": "0d991c6e3201", "order": ["B", "A"]}, {"trial": 3, "pair": "6550103b1f39", "order": ["A", "B"]}]}, {"uid": "ec-0721#0", "label": "\u9884\u88c1\u5b9a\u6548\u529b", "counts": {"A": 0, "B": 1}, "keys": {"A": "ec-0721#0|f5dd28985d25f37b", "B": "ec-0721#0|266525899ecc445a"}, "blocks": [{"trial": 1, "pair": "c41390262031", "order": ["A", "B"]}, {"trial": 2, "pair": "bdfb21cec523", "order": ["B", "A"]}, {"trial": 3, "pair": "6734eb597aaa", "order": ["A", "B"]}]}, {"uid": "ec-0722#0", "label": "\u7a7a\u8fd0\u4f53\u79ef\u91cd", "counts": {"A": 0, "B": 1}, "keys": {"A": "ec-0722#0|f702d38b7deedf9e", "B": "ec-0722#0|ba69fa64f48b4140"}, "blocks": [{"trial": 1, "pair": "5b78b672fba9", "order": ["B", "A"]}, {"trial": 2, "pair": "e642222390f0", "order": ["A", "B"]}, {"trial": 3, "pair": "c49071c964cc", "order": ["A", "B"]}]}]}];
+
+const sel=id=>document.getElementById(id),source=sel("dataset"),task=sel("target"),trial=sel("trial");
+function draw(){
+ const p=data[+source.value], t=p.tasks[+task.value], block=t.blocks[+trial.value],real=+source.value===1;
+ sel("summary").textContent='整批申请 '+p.requested+' 个样本，列入预览 '+p.preview+' 个';
+ sel("cells").replaceChildren();
+ for(const [g,txt] of [['A','原文'],['B','局部改写'],['C','扩大改写']]){
+   const card=document.createElement('div'),name=document.createElement('b'),count=document.createElement('strong'),q=document.createElement('code');
+   name.textContent=g+'  '+txt;
+   count.textContent=g in t.counts?t.counts[g]+' 处改写':'暂不生成';
+   q.textContent=t.keys[g]?'qkey  '+t.keys[g].split('|')[1]:'无额外确认位置';
+   card.className=g in t.counts?'group':'group hold';
+   card.append(name,count,q);sel('cells').append(card);
+ }
+ sel("order").textContent='块内预排顺序　'+block.order.join('  →  ');
+ sel("reason").className=real?'warning':'';
+ sel("reason").textContent=real?'仅占位。J1 仍待审核，实际环境、必需能力与判定条件未核实。':'仅模拟。三个样本共用一个配对块，补充资料在三组都可见。';
+ sel("identity").textContent='计划 '+p.plan+'　·　配对块 '+block.pair+'　·　均为短标识';
+}
+function loadTasks(){
+ task.replaceChildren(...data[+source.value].tasks.map((t,i)=>new Option(t.uid+' · '+t.label,i)));
+ draw();
+}
+source.onchange=loadTasks;task.onchange=trial.onchange=draw;loadTasks();
+</script></body></html>

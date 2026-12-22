@@ -1,5 +1,21 @@
 # Agent_Eval 评测业务过程文档
 
+**了解当前实现，先读 [20 · Agent_Eval 现状架构设计](20-Agent_Eval现状架构设计.md)**。文档按本地代码梳理模块、数据契约、执行时序、评测库 v10 和判定流程，附 [离线网页版](20-Agent_Eval现状架构设计.html)。
+
+**V2 设计基线**见 [21 · Agent_Eval V2 总体架构与领域模型](21-Agent_Eval-V2总体架构与领域模型.md) 和 [离线网页版](21-Agent_Eval-V2总体架构与领域模型.html)，附 [试点配置](21-pilot/experiment.yaml) 和 [静态预检脚本](21-pilot/preflight.py)。
+
+**M1 详细设计**见 [22 · 源结构与定义扩展](22-Agent_Eval-M1源结构与定义扩展设计.md) 和 [离线双向查询](22-Agent_Eval-M1源结构与定义扩展设计.html)，附 [只读参考模型](22-source/reference.py) 和 [契约检查](22-source/verify.py)。
+
+**M2 详细设计**见 [23 · 实验模型与配对计划](23-Agent_Eval-M2实验模型与配对计划.md) 和 [离线计划预览](23-Agent_Eval-M2实验模型与配对计划.html)，附 [只读计划编译原型](23-experiment/plan.py) 和 [契约检查](23-experiment/verify.py)。
+
+**Case 设计补充**见 [24 · 场景驱动的用例设计](24-Agent_Eval-场景驱动的用例设计.md) 和 [离线样本回查](24-Agent_Eval-场景驱动的用例设计.html#s4)，附 [变体与溯源原型](24-case/trace_case.py) 和 [检查](24-case/verify.py)。
+
+**M3 详细设计**见 [25 · 隔离执行与证据](25-Agent_Eval-M3隔离执行与证据.md) 和 [离线副本回放](25-Agent_Eval-M3隔离执行与证据.html)，附 [合成演练](25-execution/rehearse.py) 和 [检查](25-execution/verify.py)。
+
+**M4 详细设计**见 [26 · 配对分析与复核](26-Agent_Eval-M4配对分析与复核.md) 和 [离线报告](26-Agent_Eval-M4配对分析与复核.html)，附 [分析原型](26-analysis/analyze.py)、[模拟判据](26-analysis/example.yaml) 和 [检查](26-analysis/verify.py)。
+
+**M5 单题业务验证**见 [27 · 首次试跑记录](27-Agent_Eval-M5单题业务验证.md) 和 [离线验收页](27-Agent_Eval-M5单题业务验证.html)，附 [范围确认](27-pilot/scope.yaml)、[回查](27-pilot/report.py) 和 [检查](27-pilot/verify.py)。
+
 版本：v3.3（2026-10-29）——v3.2 的修订见 [01-业务过程总览.md](01-业务过程总览.md) 第 11 节；计分与权重按 [17-条目计分与权重改造方案.md](17-条目计分与权重改造方案.md) 执行（已实施）。**开工前先看 01 第 2 节的两项阻断前置条件。**
 
 本目录定义 Agent_Eval 项目自动化评测的**业务过程**：从 markdown 用例到可分析结果，各环节做什么、产出什么、门禁在哪里、谁负责。
@@ -41,6 +57,21 @@ doc/
   17-条目计分与权重改造方案.md 条目计分与权重（已实施）：用途 · 百分比权重 · 未分配跳过 ·
                             默认规则与 veto_mode · 临时权重双口径 · 保存管线 · v9 空库
   19-换机迁移清单.md         换机：git 内容 · 迁移包（评测库+技能实体）· 登录态与 profile 重建 · 路径清单
+  20-Agent_Eval现状架构设计.md  当前实现全景、数据流、会话时序、计分与证据边界（另有离线 HTML）
+  21-Agent_Eval-V2总体架构与领域模型.md  设计评审稿，含 Source 双视角、实验契约与分期验收
+  21-pilot/                 10 题实验配置与离线静态检查
+  22-Agent_Eval-M1源结构与定义扩展设计.md  M1 详细设计，含位置解析、审核、发现及 M2 接口
+  22-source/                Schema、注册表、合成样例、离线参考模型和检查
+  23-Agent_Eval-M2实验模型与配对计划.md  分组、J1 接管、控制条件、配对和 M3 交接
+  23-experiment/            实验 Schema、模拟条件、只读计划预览及契约检查
+  24-Agent_Eval-场景驱动的用例设计.md  从场景到用例、变体、实验样本的关系
+  24-case/                  教学场景、变体演示、用例溯源和检查
+  25-Agent_Eval-M3隔离执行与证据.md  隔离复制、区间复验、尝试恢复和证据边界
+  25-execution/             合成副本演练、回执及失败路径检查
+  26-Agent_Eval-M4配对分析与复核.md  完整配对、缺失范围、证据回查和复核版本
+  26-analysis/              模拟回答、离线分析与报告生成、验收检查
+  27-Agent_Eval-M5单题业务验证.md  ec-0401 首对隔离、启动状态和历史核对
+  27-pilot/                 单题范围、Runner 桥接、加载检查、回查与复验
 ```
 
 建议阅读顺序：01 → CASE-STRUCTURE → 02 → 03 → 04。
