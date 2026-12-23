@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { mkdir, rm } from 'node:fs/promises'
+import { mkdir, rm, writeFile, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import type { EpisodeRecord, Profile, RunManifest } from './domain.js'
 import { RECORD_SCHEMA } from './domain.js'
@@ -8,14 +8,15 @@ import type { EpisodeSpec } from './episode-runner.js'
 import { INTERVENTIONS } from './interventions/index.js'
 import { materializeSkills, rehearseInjections } from './materialize.js'
 import { loadEvalset, planEpisodes } from './planner.js'
-import type { PlanOptions, PlannedEpisode } from './planner.js'
+import type { PlanOptions, PlannedEpisode, RegisteredEpisode } from './planner.js'
 import type { AgentAdapter } from './ports.js'
 import { mirrorSessions } from './mirror.js'
 import { ConfigError } from './profile.js'
-import { computeSnapshot, inventoryStale, loadInventory, subjectSection } from './snapshot.js'
+import { canonicalJson, computeSnapshot, inventoryStale, loadInventory, subjectSection } from './snapshot.js'
 import { checkResumable, countStatuses, ResultStore } from './store.js'
 
 export interface EvaluationOptions extends PlanOptions {
+  registered?: RegisteredEpisode
   /** 诊断执行（doc/15 §3.10）：显式给 --modes/--anchors 时的 run 标记，不进正式分 */
   diagnostic?: boolean
   /** 执行所用测法的 method_sha（run.json 留档；scoring 落 runs.method_sha） */
@@ -39,11 +40,16 @@ export interface EvaluationOptions extends PlanOptions {
 /** 一次运行：快照与预演 → 规划 → 并发执行各段会话（isolated 时先物化）→ 落盘 → 运行清单 */
 export async function runEvaluation(options: EvaluationOptions): Promise<RunManifest> {
   // CLI 通道凭据/home 定向：默认 home(~/.dsh) 的 profile 可能被改动，评测固定指向有效 home
-  if (options.profile.dsh.home) process.env.DSH_HOME = options.profile.dsh.home
-  if (options.profile.dsh.env) Object.assign(process.env, options.profile.dsh.env)
+  const registered = options.registered
+  if (!registered && options.profile.dsh.home) process.env.DSH_HOME = options.profile.dsh.home
+  if (!registered && options.profile.dsh.env) Object.assign(process.env, options.profile.dsh.env)
   const outDir = resolve(options.outDir)
   const { rows, sha256: evalsetSha } = await loadEvalset(options.evalsetPath)
   const { adapter, profile } = options
+  if (registered && (registered.evalsetSha !== evalsetSha || adapter.name !== 'fake-dsh' ||
+      profile.skills_mode !== 'isolated' || profile.dsh.auth || !options.diagnostic)) {
+    throw new ConfigError('预登记只允许隔离模拟，评测集必须与规划时一致')
+  }
   const warnings: string[] = []
 
   const inventory = profile.skills_mode === 'isolated' && profile.skills_inventory
@@ -69,14 +75,14 @@ export async function runEvaluation(options: EvaluationOptions): Promise<RunMani
 
   // 注入预演（isolated 才有注入可跑；default-roots 下 ec 已在规划期整体跳过）
   let rehearsal: ReadonlyMap<string, string> | undefined
-  if (profile.skills_mode !== 'default-roots' && profile.skills_roots && profile.skills_roots.length > 0) {
+  if (!registered && profile.skills_mode !== 'default-roots' && profile.skills_roots && profile.skills_roots.length > 0) {
     const result = await rehearseInjections(rows, profile.skills_roots)
     rehearsal = new Map(
       [...result].filter(([, v]) => !v.ok).map(([uid, v]) => [uid, `${v.reason ?? 'injection-key-missed'}（预演）`]),
     )
   }
 
-  const { episodes, skipped } = planEpisodes(rows, profile, adapter.capabilities, adapter.name, {
+  const { episodes, skipped } = registered ? { episodes: [registered.episode], skipped: [] } : planEpisodes(rows, profile, adapter.capabilities, adapter.name, {
     ...options,
     skillsMode: profile.skills_mode,
     rehearsal,
@@ -85,10 +91,37 @@ export async function runEvaluation(options: EvaluationOptions): Promise<RunMani
   await mkdir(outDir, { recursive: true })
   const store = new ResultStore(outDir)
   const previous = await store.readRecords()
+  const started = join(outDir, 'attempt.started')
+  const marker = await readFile(started, 'utf8').catch((e) => {
+    if (e.code === 'ENOENT') return null
+    throw e
+  })
+  const old = await store.readManifest()
+  if (marker !== null || registered || old?.experiment || previous.some(r => r.experiment_attempt_id)) {
+    if (marker !== null || old || previous.length) {
+      const record = previous[0]
+      if (!registered || !options.resume || marker !== registered.identity.attempt_id ||
+          !old?.finished_at || !old.synthetic || !old.diagnostic || old.run_id !== registered.runId ||
+          canonicalJson(old.experiment) !== canonicalJson(registered.identity) ||
+          old.profile.sha256 !== options.profileSha256 || old.evalset.sha256 !== evalsetSha ||
+          previous.length !== 1 || record.run_id !== old.run_id || !record.synthetic ||
+          record.experiment_attempt_id !== marker || record.status !== 'ok' ||
+          record.episode_id !== episodeId(registered.episode.row.uid, 'natural', registered.episode.trial) ||
+          record.turns.length !== registered.episode.messages.length ||
+          record.turns.some((t,i) => t.input !== registered.episode.messages[i] || t.status !== 'ok') ||
+          record.skills_sha256 !== registered.source || canonicalJson(record.case) !== canonicalJson(registered.episode.row)) {
+        throw new ConfigError('实验已启动、记录冲突或中断，禁止自动重发')
+      }
+      return { ...old, episodes: { planned: 1, resumed: 1, executed: 0 } }
+    }
+    if (registered) {
+      await writeFile(started, registered.identity.attempt_id, { flag: 'wx' })
+    }
+  }
   if (previous.length > 0 && !options.resume) {
     throw new ConfigError(`${store.resultsPath} 已存在，续跑请加 --resume，否则换一个输出目录`)
   }
-  const previousManifest = previous.length > 0 ? await store.readManifest() : null
+  const previousManifest = previous.length > 0 ? old : null
   if (previousManifest && previousManifest.profile.content.id !== profile.id) {
     throw new ConfigError(`已有结果来自 Profile ${previousManifest.profile.content.id}，与本次 ${profile.id} 不一致，不能续跑`)
   }
@@ -99,7 +132,7 @@ export async function runEvaluation(options: EvaluationOptions): Promise<RunMani
 
   const done = new Set(previous.map((r) => episodeId(r.uid, r.mode, r.trial)))
   const pending = episodes.filter((e) => !done.has(episodeId(e.row.uid, e.mode, e.trial)))
-  const runId = previousManifest?.run_id ?? previous[0]?.run_id ?? newRunId()
+  const runId = registered?.runId ?? previousManifest?.run_id ?? previous[0]?.run_id ?? newRunId()
 
   // 成本估算：计划总轮数 × 上一 run 每轮平均（无历史则只报轮数）
   const totalTurns = episodes.reduce((n, e) => n + e.messages.length, 0)
@@ -112,6 +145,7 @@ export async function runEvaluation(options: EvaluationOptions): Promise<RunMani
     : { total_turns: totalTurns, est_tokens: null, est_hours: null }
 
   const manifest: RunManifest = {
+    ...(registered && { experiment: registered.identity, synthetic: true }),
     schema: RECORD_SCHEMA,
     run_id: runId,
     title: options.title?.trim() || previousManifest?.title || null,
@@ -150,6 +184,10 @@ export async function runEvaluation(options: EvaluationOptions): Promise<RunMani
     while (!manifest.stop_reason && next < pending.length) {
       const planned = pending[next++] as PlannedEpisode
       const record = await executeOne(planned, runId, outDir, options, inventory)
+      if (registered) {
+        record.experiment_attempt_id = registered.identity.attempt_id
+        record.synthetic = true
+      }
       if (profile.dsh.auth && !manifest.stop_reason && record.error_code?.startsWith('account-')) {
         manifest.stop_reason = record.error_code
         warnings.push(`账号检查未通过，停止派发后续会话（${record.error_code}）`)
@@ -207,13 +245,16 @@ async function executeOne(
     `${String(planned.seq).padStart(4, '0')}-${slug(planned.row.uid)}-${planned.mode}-t${String(planned.trial)}`,
   )
   const workspace = join(runDir, 'workspace')
-  await rm(runDir, { recursive: true, force: true })
+  if (!options.registered) await rm(runDir, { recursive: true, force: true })
   await mkdir(workspace, { recursive: true })
 
   const materializing = options.profile.skills_mode !== 'default-roots' && options.profile.skills_roots  // isolated | bundled-copy
   let skills: EpisodeSpec['skills']
   if (materializing) {
     const mat = await materializeSkills(runDir, options.profile.skills_roots ?? [], planned.row.injections ?? [], inventory)
+    if (options.registered && (mat.sha256 !== options.registered.source || mat.error)) {
+      throw new ConfigError('实验 Skill 副本与冻结来源不符')
+    }
     if (mat.error) {
       // 物化失败（文件缺失 / key 未命中）：不降级为无注入运行，整段会话记 error
       return failedRecord(planned, runId, runDir, mat.error.code === 'injection-key-missed'

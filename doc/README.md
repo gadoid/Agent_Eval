@@ -1,5 +1,33 @@
 # Agent_Eval 评测业务过程文档
 
+**M10.3 主线配对评分**　[复核与回放](43-Agent_Eval-M10.3配对评分与复核.md) · [本机模拟报告](../archive/m103/audit.json)。
+
+**M1–M9.9 主线架构评审**　[风险实测、已有模块复用与 M10 验收范围](42-Agent_Eval-M1至M9.9主线架构评审.md)。
+
+**M9.3 实验入库与配对统计**　[设计与验收](35-Agent_Eval-M9.3实验入库与配对统计.md) · [离线复核演练](35-Agent_Eval-M9.3实验入库与配对统计.html) · [结果模块](../experiments/results.py)。在临时测试库验证判定关联、逐指标分母及报告回放。
+
+**M9.4 离线接线验收**　[一对 A/B 的验证范围与复现步骤](36-Agent_Eval-M9.4离线接线验收.md) · [离线入口](../experiments/offline.py)。
+
+**M9.5 追加出处追问**　[单对实跑与复核](37-Agent_Eval-M9.5单对实跑与复核.md) · [本地回放](../experiments/review95.py)。
+
+**M9.6 评测标准校准**　[判断边界与复核流程](38-Agent_Eval-M9.6评测标准校准.md) · [本机评阅页](../archive/calibration/m96-review.html)。
+
+**M9.7 评测维度定义与组合**　[设计和回放](39-Agent_Eval-M9.7评测维度定义与组合.md) · [维度目录](39-dimensions/catalog.json) · [本机评阅页](../archive/calibration/m97-full@1.html)。
+
+**M9.8 实验与评测维度关联**　[设计和复算](40-Agent_Eval-M9.8实验与评测维度关联.md) · [声明](40-measurement/ec0401.json) · [本机证据对照页](../archive/calibration/m98-2e6fc0afa5124fc5.html)。
+
+**M9.9 实验预登记与冻结**　[设计与验证](41-Agent_Eval-M9.9实验预登记与冻结.md) · [事前声明](41-preregistration/followup.json) · [模拟入口](../experiments/preregister.py)。
+
+**M9.2 隔离执行与断点恢复**　[演练说明](34-Agent_Eval-M9.2隔离执行与断点恢复.md) · [离线尝试轨迹](34-Agent_Eval-M9.2隔离执行与断点恢复.html) · [本地模拟入口](../experiments/rehearse.py)。覆盖断点恢复、失败归档和显式重试。
+
+**M9.1 实验清单与身份管理**　[使用与验收](33-Agent_Eval-M9.1实验清单与身份管理.md) · [统一入口](../experiments/__main__.py) · [身份契约](../experiments/manifest.py)。只读重编译 M2 示例和 M8 追问预览，检查尝试与答案编号。
+
+**M1–M8 架构复盘**　[工程化评估](32-Agent_Eval-M1至M8架构复盘与工程化评估.md) · [离线报告](32-Agent_Eval-M1至M8架构复盘与工程化评估.html) · [M9 只读前置审查](32-review/audit.py)。覆盖阶段边界、编号冲突、工作量与验收顺序。
+
+**M8 校准实验与效果验证**　[设计说明](31-Agent_Eval-M8校准实验与效果验证.md) · [离线计划预览](31-Agent_Eval-M8校准实验与效果验证.html) · [编译与演练](31-calibration/experiment.js) · [回归检查](31-calibration/verify.mjs)。导入 M6 / M7 草案，核对追问变量并演练配对指标。
+
+**M7 独立 Analyst**　[使用与设计](30-Agent_Eval-M7独立分析与讨论.md) · [本机工作台](http://127.0.0.1:8797/)（需启动服务）· [独立服务入口](30-analyst/serve.py)。默认本地模拟，沿用 M6 的冻结快照。
+
 **了解当前实现，先读 [20 · Agent_Eval 现状架构设计](20-Agent_Eval现状架构设计.md)**。文档按本地代码梳理模块、数据契约、执行时序、评测库 v10 和判定流程，附 [离线网页版](20-Agent_Eval现状架构设计.html)。
 
 **V2 设计基线**见 [21 · Agent_Eval V2 总体架构与领域模型](21-Agent_Eval-V2总体架构与领域模型.md) 和 [离线网页版](21-Agent_Eval-V2总体架构与领域模型.html)，附 [试点配置](21-pilot/experiment.yaml) 和 [静态预检脚本](21-pilot/preflight.py)。
@@ -15,6 +43,10 @@
 **M4 详细设计**见 [26 · 配对分析与复核](26-Agent_Eval-M4配对分析与复核.md) 和 [离线报告](26-Agent_Eval-M4配对分析与复核.html)，附 [分析原型](26-analysis/analyze.py)、[模拟判据](26-analysis/example.yaml) 和 [检查](26-analysis/verify.py)。
 
 **M5 单题业务验证**见 [27 · 首次试跑记录](27-Agent_Eval-M5单题业务验证.md) 和 [离线验收页](27-Agent_Eval-M5单题业务验证.html)，附 [范围确认](27-pilot/scope.yaml)、[回查](27-pilot/report.py) 和 [检查](27-pilot/verify.py)。
+
+**M5 复验结果**见 [28 · 单题复验与认证](28-Agent_Eval-M5单题复验与认证.md) 和 [离线结果页](28-Agent_Eval-M5单题复验与认证.html)。DeepSeek 完成 1 对，第二轮 A 未采信错误值，B 仍采信 T+30。
+
+**M6 独立溯源与校准**见 [29 · 三条链路与证据契约](29-Agent_Eval-M6独立溯源与校准.md) 和 [离线工作台](29-Agent_Eval-M6独立溯源与校准.html)。可回看 M5 证据、批注和导出追问实验草案，附 [只读快照](29-analyst/snapshot.py)、[契约检查](29-analyst/verify.py) 和 [交互检查](29-analyst/verify.mjs)。
 
 版本：v3.3（2026-10-29）——v3.2 的修订见 [01-业务过程总览.md](01-业务过程总览.md) 第 11 节；计分与权重按 [17-条目计分与权重改造方案.md](17-条目计分与权重改造方案.md) 执行（已实施）。**开工前先看 01 第 2 节的两项阻断前置条件。**
 

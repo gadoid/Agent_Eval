@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import { isAbsolute } from 'node:path'
+import { homedir } from 'node:os'
+import { isAbsolute, join, relative } from 'node:path'
 import { parse } from 'yaml'
 import type { Profile } from './domain.js'
 
@@ -47,7 +48,8 @@ export function parseProfile(text: string, source = '<profile>'): Profile {
     errors.push('dsh.auth 仅支持 sparkseed-account，其他环境请省略')
   }
   if (dsh.auth === 'sparkseed-account') {
-    if (typeof dsh.home !== 'string' || !isAbsolute(dsh.home.trim())) {
+      if (typeof dsh.home !== 'string' || !isAbsolute(dsh.home) ||
+          relative(join(homedir(), '.sparkseed'), dsh.home.trim()) === '') {
       errors.push('sparkseed-account 需要独立评测目录 dsh.home 的绝对路径')
     }
     if (r.model_provider !== undefined && r.model_provider !== 'deepseek-account') {

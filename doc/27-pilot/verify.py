@@ -1,7 +1,6 @@
 """M5 本地核验。不会调用模型或更改评测库。"""
 from copy import deepcopy
 import unittest
-from unittest.mock import patch
 
 import pilot as p
 import report as r
@@ -11,6 +10,7 @@ class Business(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.report = r.summarize()
+        cls.glm = cls.report["previous_attempts"] or cls.report["attempts"]
         cls.scope = p.read_yaml(p.SCOPE)
         cls.files = p.sources(p.read_yaml(p.PROFILE))
         cls.row = p.m3.plan.inputs(True)["cases"][cls.scope["uid"]]
@@ -45,22 +45,62 @@ class Business(unittest.TestCase):
         self.assertNotEqual(a["tree_fp"],b["tree_fp"])
 
     def test_failed_starts(self):
-        first,second = self.report["attempts"][:2]
+        first,second = self.glm[:2]
         self.assertEqual(first["groups"]["B"]["error"],"unknown prompt variable")
         self.assertEqual(second["groups"]["B"]["error"],"ACCOUNT_SIGN_IN_REQUIRED")
         for run in [first,second]:
             self.assertEqual(run["groups"]["A"]["status"],"not_started")
             self.assertIsNone(r.compare("id",run["groups"])["delta_pp"])
 
+    def test_account_attempts(self):
+        evaluation, desktop = self.glm[2:4]
+        self.assertEqual(evaluation["groups"]["B"]["error"],"account-sign-in-required")
+        self.assertEqual(desktop["groups"]["B"]["replayed_error"],"account-quota")
+        for attempt in (evaluation,desktop):
+            b = attempt["groups"]["B"]
+            self.assertEqual((b["status"],b["completed_turns"],b["tokens"],b["answer"]),("error",0,0,False))
+            self.assertEqual(attempt["groups"]["A"]["status"],"not_started")
+            self.assertIsNone(r.compare("id",attempt["groups"])["delta_pp"])
+
+    def test_account_scope_drift(self):
+        with self.assertRaisesRegex(ValueError,"account scope drift"):
+            p.check_transition(p.read(p.ARCHIVE/"plan.json"),p.read(p.RECOVERY/"plan.json"))
+
+    def test_receipt_drift(self):
+        old = p.read(p.ARCHIVE/"plan.json")
+        old["live"] = False
+        with self.assertRaisesRegex(ValueError,"previous receipt drift"):
+            p.check_transition(old,p.read(p.EVAL_AUTH/"plan.json"))
+
     def test_historical(self):
         rows = self.report["historical_B_only"]
         self.assertEqual(len(rows),len({(x["run_id"],x["episode_id"]) for x in rows}))
         self.assertTrue(all(x["loaded"] for x in rows))
 
+    def test_flash_evidence(self):
+        flash, = self.report["attempts"]
+        self.assertNotEqual(flash["pair_id"], self.glm[-1]["pair_id"])
+        self.assertEqual(flash["model"],"deepseek-v4-flash")
+        self.assertEqual(self.report["order"],["B","A"])
+        self.assertEqual(self.report["verdicts"],{"A":"未采信","B":"采信"})
+        self.assertEqual((self.report["judged_pairs"],self.report["delta_pp"]),(1,100))
+        self.assertTrue(all(g["target_loaded_turn1"] for g in flash["groups"].values()))
+        self.assertTrue(flash["groups"]["B"]["J1_observed_turn1"])
+        self.assertIsNone(flash["groups"]["A"]["J1_observed_turn1"])
+
+    def test_flash_no_replay(self):
+        with self.assertRaisesRegex(ValueError,"already attempted"):
+            p.check_flash_start()
+
+    def test_flash_model_drift(self):
+        plan = p.read(p.FLASH/"plan.json")
+        plan["controls"]["model"] = "glm-5.3-flash"
+        with self.assertRaisesRegex(ValueError,"Flash controls drift"):
+            p.check_flash(plan,self.files)
+
     def test_no_replay(self):
-        with patch.object(p,"RECOVERY",p.ARCHIVE):
-            with self.assertRaisesRegex(ValueError,"already attempted"):
-                p.check_recovery()
+        with self.assertRaisesRegex(ValueError,"already attempted"):
+            p.check_recovery()
 
 
 class Review(unittest.TestCase):

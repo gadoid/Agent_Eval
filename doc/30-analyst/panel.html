@@ -1,0 +1,91 @@
+<template id="analystTemplate">
+<section style="margin-top:0">
+<div class="row"><h2>独立 Analyst 讨论</h2><span class="badge" id="mode">正在读取配置</span></div>
+<p class="muted" id="explain"></p>
+<div id="log" style="max-height:470px;overflow:auto"></div>
+<label for="question">围绕这份快照提问</label>
+<textarea rows="2" maxlength="2000" id="question">两组检索路径的差异能解释结果吗？</textarea>
+<div class="actions"><button class="primary" id="ask" disabled>提问</button><button id="newThread">新讨论</button><select id="threads" aria-label="切换本机讨论"></select>
+<button id="toDraft" disabled>将最近建议填入草案</button><a href="#tabs">对照原始证据 ↓</a></div>
+<p class="muted" id="notice" role="status"></p>
+</section>
+</template>
+<script>
+;(()=>{
+const panel=$('analystTemplate').content.cloneNode(true)
+document.querySelector('.grid').before(panel)
+let current,latest
+const key='agent-eval/analyst/'+data.snapshot_id
+async function post(payload){
+  const r=await fetch('/discussion',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
+  if(!r.ok)throw Error()
+  return r.json()
+}
+function render(row){
+  const box=element('article')
+  box.append(element('h3',row.question))
+  if(row.status==='ok'){
+    const answer=row.answer
+    for(const [k,t] of Object.entries({finding:'观察',limit:'限制',suggestion:'建议',followup:'可追加的追问'})){
+      box.append(element('p',t+'　'+answer[k]))
+    }
+    const refs=element('details')
+    refs.append(element('summary','核对引用 · '+answer.citations.length+' 处原文匹配'))
+    for(const c of answer.citations)refs.append(element('p',c.id+'　'+c.quote,'quote'))
+    box.append(refs)
+    latest=answer.followup
+  }else{
+    box.append(element('p',row.status==='invalid'?'回答格式或证据引用未通过校验，已排除。':'分析服务不可用，未自动重试。'))
+  }
+  box.append(element('small',row.run_id.slice(0,10)+' · '+(row.tokens??'未知')+' tokens'))
+  $('log').append(box)
+  $('log').scrollTop=$('log').scrollHeight
+}
+async function busy(fn){
+  for(const id of ['ask','newThread','toDraft','question','threads'])$(id).disabled=true
+  $('notice').textContent='处理中…'
+  try{await fn();$('notice').textContent='讨论保存于本机。引用校验只核对原文，解释仍需复核。'}
+  catch{$('notice').textContent='操作未完成，请核对本地服务及配置。未自动重试。'}
+  finally{
+    $('ask').disabled=!current
+    $('newThread').disabled=$('question').disabled=$('threads').disabled=false
+    $('toDraft').disabled=!latest
+  }
+}
+function openThread(thread){
+  return busy(async()=>{
+    current=await post({action:'open',thread})
+    localStorage.setItem(key,current.thread)
+    const index=key+'/'+current.space
+    const ids=new Set([current.thread,...JSON.parse(localStorage.getItem(index)||'[]')])
+    localStorage.setItem(index,JSON.stringify([...ids]))
+    $('threads').replaceChildren(...[...ids].map(id=>new Option('讨论 · '+id.slice(0,10),id)))
+    latest=null
+    $('log').replaceChildren()
+    const demo=current.mode==='demo'
+    $('mode').textContent=demo?'本机模拟 · 0 模型用量':'真实服务 · '+current.model
+    $('ask').textContent=demo?'查看模拟回复':'发送给 Analyst'
+    $('explain').textContent=demo?'演示按“检索、调用、工具”关键词选择路径示例，其他问题返回时效示例。没有连接模型。':'每次提问将发送证据摘录、问题和最近四轮有效讨论至独立模型服务，产生模型用量。'
+    current.rows.forEach(render)
+  })
+}
+$('newThread').onclick=()=>openThread(null)
+$('threads').onchange=()=>openThread($('threads').value)
+$('ask').onclick=()=>{
+  const question=$('question').value.trim()
+  if(!question)return
+  busy(async()=>{
+    const row=await post({action:'ask',thread:current.thread,space:current.space,question})
+    latest=null
+    render(row)
+    if(row.status==='ok')$('question').value=''
+  })
+}
+$('toDraft').onclick=()=>{
+  $('extra').value=latest
+  $('extra').dispatchEvent(new Event('input'))
+  $('extra').focus()
+}
+openThread(localStorage.getItem(key))
+})()
+</script>

@@ -188,3 +188,55 @@ describe('runEvaluation', () => {
     expect(m2.title).toBeNull()                                      // 不给 --title → 不命名
   })
 })
+
+describe('预登记尝试走正式编排器', () => {
+  async function fixture() {
+    const {loadEvalset,planRegistered}=await import('../lib/planner.js')
+    const {hashTree}=await import('../lib/snapshot.js')
+    const skills=join(dir,'skills')
+    await mkdir(skills)
+    await writeFile(join(skills,'test.md'),'test')
+    const p={...profile,skills_mode:'isolated' as const,skills_roots:[skills]}
+    const input=await loadEvalset(evalsetPath)
+    const fake=new FakeAdapter()
+    const adapter={name:'fake-dsh',version:fake.version,capabilities:fake.capabilities,open:fake.open.bind(fake)}
+    const item={...input.rows[0],turns:['first','second']}
+    const episode=planRegistered(item,p,adapter.capabilities,2)
+    const registered={episode,runId:'exp-demo',evalsetSha:input.sha256,source:await hashTree([skills]),
+      identity:{plan_id:'plan',registration_id:'registration',sample_id:'sample',pair_id:'pair',
+        attempt:1,attempt_id:'attempt',group:'candidate'}}
+    return {fake,opts:{...base(adapter),profile:p,diagnostic:true,registered}}
+  }
+
+  it('写入独立标准结果并原样复用已完成侧',async()=>{
+    const {fake,opts}=await fixture()
+    const run=await runEvaluation(opts)
+    const [record]=await results()
+    expect(run.experiment).toEqual(opts.registered.identity)
+    expect(run.synthetic).toBe(true)
+    expect(record.experiment_attempt_id).toBe('attempt')
+    expect(record.episode_id).toBe('kr-2#0|natural|2')
+    expect(record.run_id).toBe(run.run_id)
+    expect(fake.sessions[0].sent).toEqual(['first','second'])
+    expect((await runEvaluation({...opts,resume:true})).episodes.executed).toBe(0)
+    await expect(runEvaluation({...opts,registered:undefined,resume:true})).rejects.toThrow(/禁止自动重发/)
+    await writeFile(join(opts.outDir,'results.jsonl'),'{"broken"')
+    await expect(runEvaluation({...opts,resume:true})).rejects.toThrow(/禁止自动重发/)
+    expect(fake.sessions).toHaveLength(1)
+  })
+
+  it('只有启动标记时不重派',async()=>{
+    const {fake,opts}=await fixture()
+    await mkdir(opts.outDir)
+    await writeFile(join(opts.outDir,'attempt.started'),'attempt')
+    await expect(runEvaluation({...opts,resume:true})).rejects.toThrow(/禁止自动重发/)
+    expect(fake.sessions).toHaveLength(0)
+  })
+
+  it('副本不匹配时阻止发送',async()=>{
+    const {fake,opts}=await fixture()
+    opts.registered.source='drift'
+    await expect(runEvaluation(opts)).rejects.toThrow(/冻结来源/)
+    expect(fake.sessions).toHaveLength(0)
+  })
+})

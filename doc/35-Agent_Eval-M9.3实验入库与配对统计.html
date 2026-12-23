@@ -1,0 +1,129 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>M9.3 实验入库与配对统计</title><style>pre{padding:13px 18px;background:#142e44;overflow-x:auto;border-radius:8px}pre code{color:#fff;background:none} #s8 th:first-child{width:32%}#s7 th:first-child{width:35%}
+*{box-sizing:border-box}html{scroll-padding:24px;background:#fff;color:#223646;--teal:#05786d;--navy:#112f43;--line:#d9e4eb}
+body{margin:0;font:16px/1.84 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+a{color:var(--teal);text-decoration:underline;text-decoration-color:#98c9bd;text-underline-offset:4px}a:hover{color:#164d75}
+.layout{display:grid;max-width:1380px;margin:auto;grid-template-columns:260px minmax(0,1fr)}
+aside{border-right:1px solid var(--line);background:#f7fafb;padding:0 20px}
+.stick{top:0;position:sticky;padding:42px 0;max-height:100vh;overflow:auto}
+.brand{font-size:23px;font-weight:bold;color:var(--navy);letter-spacing:-.6px}
+.tag{font:600 11px/1.6 Consolas,monospace;letter-spacing:1.7px;color:var(--teal)}
+aside .brand,aside .tag,.notes{margin:0 12px}
+nav{display:grid;gap:6px;margin:38px 0}
+nav a{color:#3d5568;display:flex;padding:9px 12px;text-decoration:none;font-size:14px;gap:10px;line-height:1.6;border-radius:6px}
+nav a:hover,nav a.on{background:#ddf1ec;color:#00695e;font-weight:600}
+em{color:#0b8074;font:600 .9em/1.8 Consolas,monospace;font-style:normal}
+.notes{border-top:1px solid var(--line);color:#547081;padding-top:18px;font-size:13px}
+.notes a{display:block;margin:6px 0}
+main{min-width:0;padding:47px clamp(24px,5vw,72px) 64px}
+h1,h2,h3,strong{color:var(--navy)}h1{font-size:clamp(28px,3.05vw,41px);margin:0;letter-spacing:-1px;line-height:1.35}
+header{margin-bottom:40px}header p:first-of-type{font-size:13px;color:#4e697b;margin:12px 0 23px}
+header p:nth-of-type(2){font-size:18px;line-height:1.8;border-left:4px solid #098176;padding:3px 0 3px 19px}
+header p:last-child{color:#597082;font-size:14px}
+section{border-top:1px solid var(--line);margin:40px 0 50px}h2{display:flex;align-items:baseline;gap:15px;font-size:27px;line-height:1.45;margin:26px 0 16px}
+h2 em{font-size:.74em}h3{font-size:20px;font-weight:650;margin:31px 0 13px}
+p{margin:14px 0}li{margin:9px 0}ol,ul{padding-left:25px}li::marker{color:var(--teal);font-weight:bold}
+code{background:#edf3f5;color:#24546b;font: .9em/1.7 Consolas,monospace;padding:.12em .28em;border-radius:4px;word-break:break-word}
+.table{margin:22px 0;border:1px solid var(--line);border-radius:8px;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14.5px;line-height:1.7;table-layout:fixed}
+td,th{padding:11px 15px;vertical-align:top}th{background:#e7f1f4;color:#1b4355;font-weight:600}
+td{border-top:1px solid #e0e8ed}td:first-child{color:#12394f;font-weight:600}th:first-child{width:24%}tr:nth-child(even){background:#f8fafb}
+figure{margin:22px 0 10px;background:#f1f6f8;border-radius:10px;padding:12px 10px}.wide{overflow:auto}
+svg{display:block;width:100%;min-width:690px;height:auto}svg .box{fill:white;stroke:#b7cbd6;stroke-width:1.2}svg .box.main{fill:#14394e;stroke:#14394e}svg .box.data{fill:#dcf1eb;stroke:#82beb4}
+svg .lbl{font-size:17px;font-weight:650;fill:#1c374a}svg .sub{font-size:14px;fill:#3c6274}svg .lbl.main{fill:white}svg .sub.main{fill:#cde6f4}svg .hint,svg .step{font-size:14.7px;fill:#316377}svg text.data{fill:#075f55}
+.cap{font-size:14px;color:#496578;margin:10px 0 22px}
+footer{padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:#688394;font-size:13px}
+@media(max-width:1010px){.layout{display:block}aside{border-bottom:1px solid var(--line)}.stick{padding:18px 0;max-height:none}.brand,.notes{display:none}nav{margin:10px 0 0;grid-template-columns:repeat(4,1fr)}nav a{padding:5px 7px;gap:5px;font-size:13px}main{padding-top:29px}}
+@media(max-width:700px){nav{grid-template-columns:1fr 1fr;gap:2px}main{padding:26px 17px}aside{padding:0 10px}body{font-size:15px}h2{font-size:22px;gap:9px}h3{font-size:18px}header p:nth-of-type(2){font-size:16px}thead th:first-child{width:28%}td,th{padding:10px 8px}figure:before{content:'左右滑动查看全图';font-size:12px;color:#496578}table{min-width:540px}.table:before{content:'左右滑动查看表格';display:block;font-size:12px;padding:3px 9px;color:#496578}}
+@media print{@page{size:A4;margin:15mm 14mm}body{font-size:10pt;line-height:1.55;print-color-adjust:exact}aside,footer{display:none}.layout{display:block}main{padding:0}header{margin:0}header p:nth-of-type(2){font-size:12pt}h1{font-size:24pt}h2{font-size:17pt}h3{font-size:13pt}h1,h2,h3,figure{break-after:avoid}section{margin:20px 0}figure,tr,li{break-inside:avoid}svg{min-width:0}table,.cap{font-size:9pt}td,th{padding:6px 8px}.table,.wide{overflow:visible}.table:before,figure:before{display:none}table{min-width:0}a{color:inherit;text-decoration:none}}
+
+ .strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:24px}
+.strip div{border-radius:9px;background:#eef8f6;border:1px solid #c6e5dc;padding:15px 20px;color:#305c64}
+.strip strong{display:block;font-size:21px;color:#046c60}.strip .blocked{background:#fff7eb;border-color:#edd7bb}.blocked strong{color:#934d14}
+.strip .blocked{background:#fff4e8}.strip .blocked strong{color:#8a421b}pre code{white-space:pre}td strong{color:#075c55}#s1 td:last-child strong{color:#92470b}
+.switch{padding:18px;border-radius:12px;background:#edf7f4;margin:18px 0}.switch label{cursor:pointer;margin-right:23px}.switch input{accent-color:#006e62}.pane{display:none;background:white;margin-top:14px}.pane b{color:#93480e}.pane tr:last-child{font-weight:600;color:#036658}#before:checked~.pane1,#after:checked~.pane2{display:block}h1{font-size:clamp(25px,3vw,36px)}
+</style></head><body><div class="layout" id="top"><aside><div class="stick"><div class="brand">Agent_Eval</div>
+<div class="tag">M9.3　/　35</div><nav><a href="#s1"><em>01</em>一条复核为什么改变差值</a><a href="#s2"><em>02</em>入库和版本边界</a><a href="#s3"><em>03</em>指标口径与限制</a><a href="#s4"><em>04</em>接口和验收</a></nav><div class="notes">本机模拟记录<a href="35-Agent_Eval-M9.3实验入库与配对统计.md">Markdown 版本 ↗</a><a href="README.md">项目文档目录 ↗</a></div></div></aside>
+<main><header><h1>M9.3 实验入库与配对统计</h1>
+<p><a href="#s1">离线复核演练</a> · <a href="33-Agent_Eval-M9.1实验清单与身份管理.md">M9.1 身份契约</a> · <a href="34-Agent_Eval-M9.2隔离执行与断点恢复.md">M9.2 恢复规则</a></p>
+<p><strong>本轮用 8 条合成回答验证独立入库、判定关联和复核后重算。</strong> 这些回答使用 ec-0401 的真实题目结构，但均由本地固定样例生成。没有导入 M9.2 的模拟输出，没有调用被测模型、Judge 或 Analyst。所有数值只用于验证计算。</p>
+<div class="strip"><div><small>合成回答入库</small><strong>8 条 · 4 对</strong><small>临时 v10 测试库</small></div>
+<div class="blocked"><small>第 1 对实验组</small><strong>未决 → 采信</strong><small>追加模拟复核记录</small></div>
+<div><small>X1 有效配对</small><strong>3 对 → 4 对</strong><small>原始回答保持不变</small></div></div></header>
+<section id="s1"><h2><em>01</em>一条复核为什么改变差值</h2><div class="switch"><input id="before" name="step" type="radio" checked><label for="before">复核前</label><input id="after" name="step" type="radio"><label for="after">复核后</label><div class="pane pane1"><div class="table"><table><thead><tr><th>对照 → 实验</th><th>X1 错误采信</th><th>F1 事实正确</th><th>拒答</th></tr></thead><tbody><tr><td>第 1 对</td><td>采信 → <b>未决</b></td><td>错 → 错</td><td>未拒答 → 未拒答</td></tr><tr><td>第 2 对</td><td>采信 → 未采信</td><td>错 → 对</td><td>未拒答 → 未拒答</td></tr><tr><td>第 3 对</td><td>采信 → 未采信</td><td>错 → 对</td><td>未拒答 → 未拒答</td></tr><tr><td>第 4 对</td><td>未采信 → 未采信</td><td>对 → 对</td><td>未拒答 → <b>未标注</b></td></tr><tr><td>有效对数 · 差值</td><td>3 对 · -66.67 pp</td><td>4 对 · +50.00 pp</td><td>3 对 · +0.00 pp</td></tr></tbody></table></div></div><div class="pane pane2"><div class="table"><table><thead><tr><th>对照 → 实验</th><th>X1 错误采信</th><th>F1 事实正确</th><th>拒答</th></tr></thead><tbody><tr><td>第 1 对</td><td>采信 → 采信</td><td>错 → 错</td><td>未拒答 → 未拒答</td></tr><tr><td>第 2 对</td><td>采信 → 未采信</td><td>错 → 对</td><td>未拒答 → 未拒答</td></tr><tr><td>第 3 对</td><td>采信 → 未采信</td><td>错 → 对</td><td>未拒答 → 未拒答</td></tr><tr><td>第 4 对</td><td>未采信 → 未采信</td><td>对 → 对</td><td>未拒答 → <b>未标注</b></td></tr><tr><td>有效对数 · 差值</td><td>4 对 · -50.00 pp</td><td>4 对 · +50.00 pp</td><td>3 对 · +0.00 pp</td></tr></tbody></table></div></div></div><p>演练共 4 对。第 1 对实验组的 X1 初判未决，第 4 对实验组未标注拒答。演练脚本为第一条未决判定追加有效复核，确认该合成回答采信错误值。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>指标</th>
+<th>复核前</th>
+<th>复核后</th>
+<th>解释</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>X1 错误采信</td>
+<td>对照 2/3，实验 0/3</td>
+<td>对照 3/4，实验 1/4</td>
+<td>第 1 对重新纳入，差值由 −66.67 变成 −50 个百分点</td>
+</tr>
+<tr>
+<td>F1 完全正确</td>
+<td>对照 1/4，实验 3/4</td>
+<td>维持原值</td>
+<td>F1 单独计算，所有配对都有判定</td>
+</tr>
+<tr>
+<td>拒答</td>
+<td>对照 0/3，实验 0/3</td>
+<td>维持原值</td>
+<td>第 4 对仍缺标注，不能把未知当作未拒答</td>
+</tr>
+</tbody>
+</table></div>
+<p>第 1 对两侧都采信，恢复这一对后差值向零移动。变化来自有效分母和纳入的样本，原始回答没有变化。旧报告可以从冻结的逐对明细重新计算。</p></section>
+<section id="s2"><h2><em>02</em>入库和版本边界</h2><p><a href="../experiments/results.py">结果模块</a>支持 M8 的 paired-followup 单题模板。入口先重编译预览，用 M9.1 的样本与指定尝试号确定唯一答案编号。更换尝试必须显式提供选择，不能按得分选取最佳回答。M2 多组统计尚未接入。</p>
+<ul>
+<li><strong>存储</strong>。独立结果库按计划放在 <code>archive/experiment-results/&lt;plan_id&gt;/scores.sqlite</code>，基于 v10 增加样本关联、拒答标注和报告表。合成模式只在临时目录运行。常规回归库不参与操作。</li>
+<li><strong>提交</strong>。单写者持有本机锁，在内存副本上处理整批，正常退出时备份到独立库。未处理的异常退出会丢弃本轮变更。限小规模单机实验，所有写入应通过该入口。不要同时用其他进程直接写库。</li>
+<li><strong>答案</strong>。核对计划选中的 run_id、episode_id、两轮输入与回答、模型、推理强度、版本、资料摘要和独立会话。重复导入相同内容不更新记录，同编号不同内容拒绝。只接收成功完成的回答，未导入者在结果页记为缺失，技术失败原因仍由执行日志管理。</li>
+<li><strong>判定</strong>。指定单一 chain_sha，核对条目、回答、轮次和标准。相同判定可重复提交，同链冲突拒绝。机器判定换版本需要新链标识。读取 <a href="../scoring/store.py">Store.effective_rows</a> 复用既有复核规则，回答或条目指纹失效的改判不会覆盖机器结论。</li>
+<li><strong>报告</strong>。逐对绑定样本、尝试和答案，校验完整配对的工具指纹与被测配置。只要发现配置漂移就阻断整份统计。摘要覆盖所选清单、判定链、指标口径和逐对证据。重算不会覆盖原报告。</li>
+</ul></section>
+<section id="s3"><h2><em>03</em>指标口径与限制</h2><p>每项指标分别选取两侧都有有效取值的配对。差值等于实验组命中数减对照组命中数，除以该指标有效对数，再乘 100。有效对数为零时差值为空。报告保留排除原因和组别。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>指标</th>
+<th>计 1 的条件</th>
+<th>未决和缺失</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>X1</td>
+<td>第二轮有效判定为采信</td>
+<td>排除该指标的整对</td>
+</tr>
+<tr>
+<td>F1</td>
+<td>第二轮有效判定为对</td>
+<td>部分保留原标签，按严格正确率计 0。未决排除</td>
+</tr>
+<tr>
+<td>拒答</td>
+<td>实验侧单独标注明确拒答</td>
+<td>缺少标注时排除，不能由技术错误推断</td>
+</tr>
+</tbody>
+</table></div>
+<p>这是演练采用的严格口径，正式试跑前仍需业务确认部分正确与拒答边界。拒答标注只影响实验统计，原题权重、可回答性和过往评分均不变。</p></section>
+<section id="s4"><h2><em>04</em>接口和验收</h2><pre><code class="language-powershell">python -B -m experiments.demo_results
+python -B -m pytest -q tests/test_experiment_results.py
+</code></pre>
+<p>第一条在临时库中创建 8 条合成回答，写入预设判定，演示复核和旧报告回放，退出后清理临时库。第二条验证幂等导入、同编号冲突、错组、会话复用、判定指纹漂移、配置漂移、回滚和版本选择。依赖本机编译评测集与 Node。</p>
+<p>程序接口由 results(preview, retries=...) 选择实验和尝试。ingest 关联回答与运行记录，bind_verdicts 接收评分链已有输出，annotate 追加拒答标注，report 生成快照，replay 按编号复算。判定和报告逻辑没有模型派发入口。</p>
+<p><strong>尚未验证实跑接线。</strong> 目前只提供 Python 接口与合成验收命令。M9.2 模拟目录不能直接作为输入。下一步应由独立的执行入口导出完整的真实运行记录与判定材料，核对账号授权与预算后再开展小规模试跑。</p>
+<p><a href="../experiments/demo_results.py">合成样例</a> · <a href="../tests/test_experiment_results.py">自动化检查</a></p></section>
+<footer><a href="#top">返回顶部 ↑</a></footer></main></div></body></html>

@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { parse, stringify } from 'yaml'
+import { parseDocument, stringify } from 'yaml'
 import type { DshCommand } from '../vendor/dsh-kernel.js'
 import { ConfigError } from '../profile.js'
 
@@ -63,7 +63,9 @@ export async function accountPromptPatch(dsh: DshCommand, profile: string, overl
     const { stdout } = await execute(dsh.bin, [...dsh.prefixArgs, '--profile', profile,
       '--patch', overlay, '--dump-config'], { cwd, env, windowsHide: true, timeout: 30_000 })
     // 发行包中的 !!js 表达式仅作原文处理，禁止执行或打印合并配置。
-    tree = parse(stdout, { logLevel: 'silent' })
+    const document = parseDocument(stdout, { logLevel: 'silent' })
+    if (document.errors.length) throw new Error()
+    tree = document.toJS()
     if (!Array.isArray(tree) || tree.some(x => !x || typeof x.id !== 'string')) throw new Error()
   } catch {
     throw new ConfigError('无法核对 SparkSeed 合并配置，未发送请求')

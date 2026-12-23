@@ -26,20 +26,23 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import sys
+from contextlib import closing
 from collections import defaultdict
 from pathlib import Path
 
-from . import views
+from . import paired, views
 from .chain import (VerdictCache, default_cache_path, default_operators_path, episode_id_of,
                     judge_episode, load_operator_config, load_verdicts)
 from .effective import load_reviews
 from .items import build_context, extract_items, item_sha_of
 from .rules import (EpisodeVerdict, Method, Rules, canonical_sha, default_rules_path,
                     load_rules, rules_from_dict, rules_record, rules_to_dict)
-from .store import Store, StoreError, answer_id_of, evalset_version_of
+from .store import Store, StoreError, answer_id_of, evalset_version_of, experiment_attempt_id_of
 
 DEFAULT_DB = "archive/eval.db"
+EXPERIMENT_ROOT = Path("archive/experiment-results")
 
 
 # ---------------------------------------------------------------- 装载（原始层文件）
@@ -154,12 +157,71 @@ class DbCache(VerdictCache):
 
 # ---------------------------------------------------------------- 入库与判定
 
+def check_run_target(records: list[dict], manifest: dict | None, db: str | Path | None) -> None:
+    """在打开默认库和写入题目之前校验。普通诊断执行仍沿用原路径。"""
+    run = manifest or {}
+    path = Path(db or DEFAULT_DB).resolve()
+    root = EXPERIMENT_ROOT.resolve()
+    if "experiment" not in run:
+        if any("experiment_attempt_id" in r for r in records):
+            raise StoreError("实验结果缺少 run.json 实验声明")
+        if path.is_relative_to(root):
+            raise StoreError("普通评测不可导入实验库")
+        return
+    exp = run["experiment"]
+    keys = ("plan_id", "registration_id", "pair_id", "sample_id", "attempt_id")
+    if (not isinstance(exp, dict) or set(exp) != {*keys, "group", "attempt"}
+            or any(not isinstance(exp[k], str) or not re.fullmatch("[0-9a-f]{64}", exp[k]) for k in keys)
+            or not isinstance(exp["group"], str) or not exp["group"].strip()
+            or type(exp["attempt"]) is not int or exp["attempt"] < 1):
+        raise StoreError("实验身份字段无效")
+    synthetic = run.get("synthetic", False)
+    if (type(synthetic) is not bool or any(r.get("synthetic", False) is not synthetic for r in records)
+            or ((run.get("agent") or {}).get("name") == "fake-dsh" and not synthetic)):
+        raise StoreError("实验模拟标记不一致")
+    expected = root / exp["plan_id"] / ("synthetic.sqlite" if synthetic else "scores.sqlite")
+    if path != expected or (path.exists() and path.stat().st_nlink != 1):
+        raise StoreError(f"请为实验指定独立评测库 --db {expected}")
+    attempt = experiment_attempt_id_of(exp["plan_id"], exp["sample_id"], exp["attempt"])
+    if (run.get("diagnostic") is not True or len(records) != 1 or exp["attempt_id"] != attempt
+            or run.get("run_id") != "exp-" + attempt[:32]):
+        raise StoreError("实验必须为单次尝试的独立诊断运行")
+    r = records[0]
+    if (r.get("experiment_attempt_id") != attempt or r.get("run_id") != run["run_id"]
+            or type(r.get("trial")) is not int or r["trial"] < 1
+            or not r.get("uid") or not r.get("mode") or (r.get("case") or {}).get("uid") != r["uid"]
+            or r.get("episode_id") != f'{r["uid"]}|{r["mode"]}|{r["trial"]}'):
+        raise StoreError("实验回答与运行清单不一致")
+
+
+def open_run_store(args):
+    records, manifest = load_run(args.run)
+    check_run_target(records, manifest, args.db)
+    return open_store(args.db), records, manifest
+
+
 def ingest_run(store: Store, run_dir: str | Path, records: list[dict] | None = None,
                manifest: dict | None = None) -> tuple[str, int]:
     run_dir = Path(run_dir)
     if records is None:
         records, manifest = load_run(run_dir)
+    check_run_target(records, manifest, store.path)
     run_id = run_id_of(manifest, run_dir)
+    if manifest and "experiment" in manifest:
+        exp = manifest["experiment"]
+        for saved in store.runs():
+            old = json.loads(saved["snapshot_json"]).get("experiment") or {}
+            if any(old.get(k) != exp[k] for k in ("plan_id", "registration_id")):
+                raise StoreError("实验库已绑定其他计划或登记版本")
+            same_slot = (exp["pair_id"], exp["group"]) == (old["pair_id"], old["group"])
+            if same_slot != (old["sample_id"] == exp["sample_id"]):
+                raise StoreError("实验样本与配对分组冲突")
+            if saved["run_id"] == run_id:
+                existing = store.answers(run_id=run_id)
+                if (json.loads(saved["snapshot_json"]) != manifest or len(existing) != 1
+                        or json.loads(existing[0]["record_json"]) != records[0]):
+                    raise StoreError("实验尝试已有不同记录，禁止覆盖")
+                return run_id, 1
     store.register_run(run_id, run_dir, manifest)
     for record in records:
         store.ingest_answer(record, run_id, manifest)
@@ -211,9 +273,47 @@ def _print_summary(store: Store, chain_sha: str, rules: Rules, rules_sha: str,
 
 # ---------------------------------------------------------------- 子命令
 
+def cmd_paired(args) -> int:
+    """仅读已有判定。回放旧报告不打开评测库。"""
+    try:
+        if args.cmd == "paired-replay":
+            result = paired.replay(json.loads(Path(args.report).read_bytes()))
+        else:
+            saved = json.loads(Path(args.registration).read_bytes())
+            bundle = paired.registration(saved)
+            path = EXPERIMENT_ROOT / bundle["manifest"]["plan_id"] / "synthetic.sqlite"
+            if not path.is_file() or path.resolve() != path.absolute() or path.stat().st_nlink != 1:
+                raise StoreError("需要已入库的独立模拟库")
+            with closing(Store(path)) as store:
+                result = paired.report(store, saved, args.chain)
+                if args.cmd == "paired-review":
+                    cell = next((c for p in result["pairs"].values() for c in p.values()
+                                 if c["answer_id"] == args.answer), None)
+                    if (not cell or "record_sha" not in cell or not args.reason.strip()
+                            or not args.reviewer.strip() or cell["metrics"][args.item].get("excluded")=="execution_error"):
+                        raise StoreError("复核需要已完成的冻结回答、理由和评阅人")
+                    if args.item == "abstention":
+                        if args.value not in ("拒答","未拒答"):
+                            raise StoreError("拒答标注取值应为拒答或未拒答")
+                        store.annotate_abstention(args.answer,args.value=="拒答",args.reviewer,args.reason)
+                    else:
+                        rules, rules_sha = load_rules_pair()
+                        store.submit_review(args.answer,args.item,args.value,args.reason,args.reviewer,
+                                            cell["standard_fp"],args.chain,rules,rules_sha)
+                    return 0
+                with Path(args.out).open("x", encoding="utf8") as f:
+                    json.dump(result,f,ensure_ascii=False,indent=2)
+        print(json.dumps(dict(report_id=result["report_id"],synthetic=result["synthetic"],
+                              summary=result["summary"]),ensure_ascii=False))
+        return 0
+    except (OSError, ValueError, KeyError, TypeError, StoreError) as exc:
+        print(f"配对评测失败：{exc}",file=sys.stderr)
+        return 1
+
+
 def cmd_ingest(args) -> int:
-    store = open_store(args.db)
-    run_id, n = ingest_run(store, args.run)
+    store, records, manifest = open_run_store(args)
+    run_id, n = ingest_run(store, args.run, records, manifest)
     print(f"入库 run {run_id}：{n} 段会话 → {store.path}")
     return 0
 
@@ -263,10 +363,10 @@ def cmd_specs_set_current(args) -> int:
 
 
 def cmd_score(args) -> int:
-    store = open_store(args.db)
+    store, records, manifest = open_run_store(args)
     cfg = load_operator_config(args.operators or default_operators_path())
     rules, rules_sha = load_rules_pair()
-    run_id, n_records = ingest_run(store, args.run)
+    run_id, n_records = ingest_run(store, args.run, records, manifest)
     register_chain(store, cfg)
     store.register_rules(rules_sha, rules_record(rules))
     pending = store.pending_rejudge(cfg.chain_sha, run_id=run_id)
@@ -282,12 +382,11 @@ def cmd_score(args) -> int:
 def cmd_judge(args) -> int:
     """模型批量评审：按会话聚合待判条目调用判定模型（dsh 单发），预填 verdict_cache。"""
     from .ext import judges
-    store = open_store(args.db)
+    store, records, _manifest = open_run_store(args)
     cfg = load_operator_config(args.operators or default_operators_path())
     if not any(op.source == "judge" for chain in cfg.chains.values() for op in chain):
         print("当前链上没有模型算子（operators 配置 llm-fact/llm-forbid），无需批量评审")
         return 1
-    records, _manifest = load_run(args.run)
     total = {"episodes": 0, "items": 0, "filled": 0, "skipped": 0}
     sweeps = 0
     for _ in range(3):
@@ -695,10 +794,9 @@ def cmd_rules_diff(args) -> int:
 
 def cmd_import_legacy(args) -> int:
     run = Path(args.run)
-    records, manifest = load_run(run)
+    store, records, manifest = open_run_store(args)
     run_id = run_id_of(manifest, run)
     rules, rules_sha = load_rules_pair()
-    store = open_store(args.db)
     ingest_run(store, run, records, manifest)
     raw_sha = None
     old = run / "scoring.json"
@@ -781,6 +879,22 @@ def main(argv=None) -> int:
 
     def add_db(p):
         p.add_argument("--db", help=f"评测库路径（默认 {DEFAULT_DB}）")
+
+    for name, help_text in (("paired","导出冻结模拟计划的配对报告"),("paired-review","复核一条模拟实验判定")):
+        p = sub.add_parser(name, help=help_text)
+        p.add_argument("--registration", required=True, help="冻结的 registration.json")
+        p.add_argument("--chain", required=True, help="已入库的完整判定链 SHA")
+        if name == "paired":
+            p.add_argument("--out", required=True, help="新报告路径，不覆盖历史文件")
+        else:
+            p.add_argument("--answer", required=True)
+            p.add_argument("--item", required=True, choices=["X1","F1","abstention"])
+            for field in ("value","reason","reviewer"):
+                p.add_argument("--"+field, required=True)
+        p.set_defaults(func=cmd_paired)
+    p = sub.add_parser("paired-replay", help="离线校验并复算配对报告")
+    p.add_argument("report")
+    p.set_defaults(func=cmd_paired)
 
     p = sub.add_parser("score", help="ingest + 按当前期望判定 + 物化结论")
     p.add_argument("run")

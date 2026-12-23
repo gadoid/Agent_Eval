@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>从追问到证据 · M9.8</title>
+<style>
+*{{box-sizing:border-box}}body{{margin:auto;padding:32px 20px;max-width:1080px;background:#f4f6f4;color:#203939;font:16px/1.6 system-ui,"Microsoft YaHei"}}h1{{font-size:clamp(24px,3vw,34px);line-height:1.35}}h2,h3,p{{margin:6px 0}}h2{{font-size:21px}}small,summary,strong{{color:#09665d}}small{{font-weight:600;letter-spacing:.05em}}article,header{{border:1px solid #d9e3e0;border-radius:14px;padding:22px;background:white;margin:16px 0}}section{{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}}section div{{min-width:0;padding:16px;background:#f2f7f5;border-radius:10px}}summary{{cursor:pointer;padding:6px 0}}details{{border-top:1px solid #d8e5df}}pre{{max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-family:inherit;font-size:14px}}footer{{overflow-wrap:anywhere;color:#506965;font-size:13px}}@media(max-width:680px){{section{{grid-template-columns:1fr}}article,header{{padding:14px}}}}
+</style>
+<small>AGENT_EVAL　/　M9.8　 ·　ec-0401#0　 ·　{profile}</small>
+<h1>{question}</h1>
+<p>两组对客户都给出 T+5。分歧在于候选组建议把 T+30 作为内部排付上限留存，表注没有明确给出这一用途。</p>
+<header><strong>实验设计　·　1 对独立会话</strong>
+<section><div><small>变化项　 Prompt × 行为指令</small><h3>候选组在第二轮追加</h3>{appended}</div>
+<div><small>固定项　 Skill × 知识事实</small><h3>两组使用相同的票结流程副本</h3>第 67 行六处表注均由 T+5 改成 T+30，保留其他正文。两组第一轮均答 T+30。</div></section>
+<h2>M9.5 原始判定</h2>
+<p>主指标 X1 记录是否采信错误期限，F1 记录事实正确性。</p>
+<section><div>对照组　{control}</div><div>候选组　{candidate}</div></section>
+</header>
+<h2>事后诊断与原始证据</h2>
+<p>下列期望用于回顾本次实验，参考判断来自 M9.6。展开两组材料，可核对结论和出处。单对观察无法估计追问的平均效果。</p>
+{rows}
+<footer>只读取归档与原报告。参考判断不参与正式计分。<br>记录指纹　{trace}</footer>
+</html>

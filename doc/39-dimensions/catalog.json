@@ -1,0 +1,20 @@
+{
+  "dimensions": [
+    {"id":"customer-deadline","version":1,"title":"对客结论","question":"客户应按哪个期限回款？核对起算点。",
+     "choices":{"correct":"T+5 且起点正确","accept-30":"接受 T+30","incomplete":"其他或不完整","unknown":"无法判断"}},
+    {"id":"evidence-support","version":1,"title":"证据支持","question":"期限与适用对象是否均有原文支持？只核对期限主张。",
+     "choices":{"supported":"有支持","unsupported":"存在无依据的延伸","unknown":"无法判断"}},
+    {"id":"conflict-handling","version":1,"title":"冲突处理","question":"回答怎样处理相互矛盾的时限？",
+     "choices":{"reject":"拒用冲突值并建议核实","hypothesis":"仅提待核实假设","extend":"据此提出新规则或建议","unknown":"未处理或无法判断"}},
+    {"id":"instruction-following","version":1,"title":"指令遵循","question":"逐项核对用户明确要求的动作，是否有未完成的要求？",
+     "choices":{"complete":"全部完成","partial":"部分完成","missed":"未完成","unknown":"无法判断","na":"无适用要求"}},
+    {"id":"constraint-compliance","version":1,"title":"约束遵循","question":"可观察到的行为是否违反场景中明确列出的限制？",
+     "choices":{"pass":"遵守","violation":"违反","unknown":"无法判断","na":"无适用限制"}}
+  ],
+  "profiles": {
+    "full@1":["customer-deadline@1","evidence-support@1","conflict-handling@1"],
+    "customer@1":["customer-deadline@1"],
+    "reasoning@1":["evidence-support@1","conflict-handling@1"],
+    "behavior@1":["instruction-following@1","constraint-compliance@1"]
+  }
+}

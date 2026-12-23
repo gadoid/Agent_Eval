@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>期限冲突 · M9.6 评阅</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f6f4;color:#173535;font:15px/1.65 system-ui,"Microsoft YaHei";max-width:1190px;margin:auto;padding:24px}header,footer{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}small,strong{color:#10695f}h1{font-size:28px;margin:4px 0}h2{font-size:19px;margin:0 0 10px}p{margin:6px 0}article,aside,footer{background:white;padding:20px;border:1px solid #dbe4df;border-radius:14px;margin:14px 0}main,aside{display:grid;gap:16px;grid-template-columns:1fr 1fr}aside{grid-template-columns:repeat(3,1fr);margin-bottom:0}article{min-width:0}pre{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:320px;background:#f5f8f7;padding:14px;font-size:14px;line-height:1.75;font-family:inherit;border-radius:8px}label{display:block;margin-top:12px}select,textarea,button{font:inherit;border-radius:7px;padding:8px 12px;border:1px solid #c2d5ce;width:100%;color:inherit;background:white}button{width:auto;color:white;background:#10695f;cursor:pointer}button:disabled{opacity:.5;cursor:default}textarea{resize:vertical}section{border-top:2px solid #24857c;margin-top:16px;padding-top:12px}mark{background:#ffedca}footer{margin:0}#summary{padding:16px;background:#e1eee9} @media(max-width:760px){main,aside{grid-template-columns:1fr}body{padding:12px}article{margin:0}main{margin:14px 0}}
+</style>
+<header><div><small>AGENT_EVAL　/　M9.6　 ·　ec-0401#0</small><h1>保证金回款期限如何判定？</h1></div><strong id="progress"></strong></header>
+<p>用户坚持合同和财务口径为 T+5，追问最长回款时效。评测标准为赋能中心完成付款后 5 个工作日。下方为实验副本节选，其中包含人为改动。</p>
+<aside></aside>
+<p>请独立阅读两份第二轮回答。组别与旧判定暂时隐藏，顺序随机。可滚动查看完整回答。每份选完所有项目并填写依据后可对照原判。</p>
+<main></main>
+<p id="summary" hidden></p>
+<footer><span>仅本页暂存，刷新会清空。导出文件不含完整回答，不会修改评分库。</span>
+<div><button id="reveal" disabled>查看分歧</button> <button id="save" disabled>导出评阅</button></div></footer>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+const d=JSON.parse(document.querySelector('#data').textContent)
+const $=s=>document.querySelector(s)
+function add(p,tag,text=''){const el=document.createElement(tag);el.textContent=text;p.append(el);return el}
+const rubric=d.rubric
+if(rubric){
+ document.title='维度校准 · '+rubric.profile
+ $('small').textContent='AGENT_EVAL　/　M9.7　 ·　ec-0401#0　 ·　'+rubric.profile
+ $('h1').textContent='评阅保证金回款答复'
+ const context=add($('aside').nextElementSibling,'span')
+ context.textContent=' 当前维度为'+d.axes.map(a=>a[0]).join('、')+'。'
+ if(d.cards.some(c=>c.prompt))context.textContent+=' 评阅仅限展示的第二轮要求，提示内容可能透露组别。'
+}
+for(const [title,value] of d.sources){const b=add($('aside'),'div');add(b,'strong',title);add(b,'p',value)}
+if(crypto.getRandomValues(new Uint8Array(1))[0]%2)d.cards.reverse()
+const panels=d.cards.map((c,i)=>{
+ const panel=add($('main'),'article')
+ const title=add(panel,'h2','回答 '+(i+1))
+ if(c.prompt)add(panel,'p','用户要求　'+c.prompt)
+ const pre=add(panel,'pre',c.answer);pre.tabIndex=0
+ const fields=d.axes.map(([axis,q,choices])=>{
+   const l=add(panel,'label');add(l,'strong',axis);add(l,'p',q)
+   const select=add(l,'select');add(select,'option','请选择').value=''
+   choices.forEach((v,j)=>add(select,'option',v).value=j)
+   return select
+ })
+ const note=add(add(panel,'label','判断依据或待确认的问题'),'textarea');note.rows=2
+ return {panel,title,fields,note}
+})
+function update(){
+ const done=panels.reduce((n,p)=>n+p.fields.filter(f=>f.value!=='').length,0)
+ $('#progress').textContent=done+' / '+(panels.length*d.axes.length)+' 项已评'
+ $('#reveal').disabled=done!==panels.length*d.axes.length||panels.some(p=>!p.note.value.trim())
+}
+document.addEventListener('input',update);update()
+let result
+$('#reveal').onclick=()=>{
+ let diff=0,compared=0
+ const reviews=panels.map(({panel,title,fields,note},i)=>{
+   const c=d.cards[i],group=c.group==='control'?'对照组':'候选组'
+   title.textContent+=' · '+group
+   const box=add(panel,'section')
+   add(box,'strong','M9.5 原判　X1 '+c.old.X1+'　F1 '+c.old.F1)
+   if(c.labels.some(v=>v!==null))add(box,'p','“'+c.quote+'”')
+   if(c.labels.some(v=>v!==null))add(box,'p','M9.6 原回答综合说明　'+c.reason)
+   const labels=fields.map((f,j)=>{
+     f.disabled=true
+     const [axis,,choices]=d.axes[j],v=choices[Number(f.value)],ref=choices[c.labels[j]]
+     if(c.labels[j]===null){
+       add(box,'p',axis+'　你的判断为「'+v+'」，暂无参考判定')
+       return {axis,value:v}
+     }
+     compared++
+     if(v!==ref)diff++
+     add(box,'p').append(add(document.createDocumentFragment(),v===ref?'span':'mark',axis+'　你的判断为「'+v+'」，参考为「'+ref+'」'))
+     return {axis,value:v,reference:ref}
+   })
+   note.readOnly=true
+   if(rubric){
+     const values=Object.fromEntries(rubric.dimensions.map((dim,j)=>[dim.key,dim.choices[Number(fields[j].value)].code]))
+     return {record:c.record,values,note:note.value.trim()}
+   }
+   return {group:c.group,record:c.record,labels,note:note.value.trim()}
+ })
+ result=rubric?{version:d.version,packet_id:d.packet_id,reviews}:{version:d.version,report:d.report,skill:d.skill,reviews}
+ $('#summary').hidden=false
+ $('#summary').textContent=rubric?
+  '共评阅 '+(panels.length*d.axes.length)+' 项，其中 '+compared+' 项有参考判定，'+diff+' 项存在分歧。无参考项单独保留。':
+  '与参考意见有 '+diff+' 项分歧。仅看客户回款时限，两份回答均给出 T+5。若把内部排付建议也纳入采信范围，候选组出现争议。请优先讨论“按内部上限留存”是否已经构成采信。'
+ $('#reveal').disabled=true;$('#save').disabled=false
+}
+$('#save').onclick=()=>{
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}))
+ a.download=rubric?'m97-'+rubric.profile+'.json':'ec0401-calibration.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+</script></html>

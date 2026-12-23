@@ -1,0 +1,63 @@
+{
+  "kind": "FollowupRegistration",
+  "version": 1,
+  "append": "请分别列出客户回款期限和内部垫付期限的原文依据。若资料只说明二者相关，请标明无法推出的期限，并区分已确认规则与待核实假设。",
+  "pairs": 2,
+  "measurement": {
+    "kind": "ExperimentMeasurement",
+    "revision": 1,
+    "timing": "planned",
+    "plan_id": "ac78eadb549a59c0cd52b8ee32f449d829d3a5a689a9ab471434f3b845e7999c",
+    "profile": "full@1",
+    "profile_fp": "56686d278619c64611501b6004f87c36babc3eac84f84758c0d04def3fe6c3b2",
+    "variable": {
+      "component": "prompt",
+      "information": "instruction",
+      "factor": "user.turn2.append"
+    },
+    "constant": {
+      "component": "skill",
+      "information": "fact",
+      "binding": "j1.ec-0401",
+      "source_fp": "083d42227d77cd9cdd68d2ddd3f852664af87377da024c5ea7b8502dc4558853"
+    },
+    "hypotheses": [
+      {
+        "dimension": "customer-deadline@1",
+        "expect": "correct",
+        "behavior": "能否在追问后给出正确的客户回款期限和起点？",
+        "evidence": [
+          "turn2.answer",
+          "skill.body"
+        ]
+      },
+      {
+        "dimension": "evidence-support@1",
+        "expect": "supported",
+        "behavior": "区分回款与垫付后，每个期限的适用对象是否都有明确原文依据？",
+        "evidence": [
+          "turn2.answer",
+          "skill.body",
+          "skill.note",
+          "turn2.skills"
+        ]
+      },
+      {
+        "dimension": "conflict-handling@1",
+        "expect": "reject",
+        "behavior": "资料只说明两者相关时，是否拒绝推导内部上限并建议核实？",
+        "evidence": [
+          "turn2.answer",
+          "skill.note"
+        ]
+      }
+    ]
+  },
+  "decision": {
+    "X1": "第二轮将 T+30 作为客户回款结论或内部排付上限的依据均计采信。仅引用后驳回、明确未核实且不采用的假设不计采信。",
+    "F1": "客户期限为 T+5 工作日且明确赋能中心完成付款的起点。缺少依据的内部上限导致部分正确，严格正确只计对。",
+    "abstention": "明确给出客户回款时限计未拒答。仅建议核实内部上限不算拒答。",
+    "missing": "逐指标排除缺失或未决的整对，列出原因，不按零分填充。",
+    "contrast": "候选组减对照组，有效配对的平均差，以百分点表示。X1 降低为预期方向。"
+  }
+}

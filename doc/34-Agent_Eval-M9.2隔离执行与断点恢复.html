@@ -1,0 +1,165 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>M9.2 隔离执行与断点恢复</title><style>pre{padding:13px 18px;background:#142e44;overflow-x:auto;border-radius:8px}pre code{color:#fff;background:none} #s8 th:first-child{width:32%}#s7 th:first-child{width:35%}
+*{box-sizing:border-box}html{scroll-padding:24px;background:#fff;color:#223646;--teal:#05786d;--navy:#112f43;--line:#d9e4eb}
+body{margin:0;font:16px/1.84 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+a{color:var(--teal);text-decoration:underline;text-decoration-color:#98c9bd;text-underline-offset:4px}a:hover{color:#164d75}
+.layout{display:grid;max-width:1380px;margin:auto;grid-template-columns:260px minmax(0,1fr)}
+aside{border-right:1px solid var(--line);background:#f7fafb;padding:0 20px}
+.stick{top:0;position:sticky;padding:42px 0;max-height:100vh;overflow:auto}
+.brand{font-size:23px;font-weight:bold;color:var(--navy);letter-spacing:-.6px}
+.tag{font:600 11px/1.6 Consolas,monospace;letter-spacing:1.7px;color:var(--teal)}
+aside .brand,aside .tag,.notes{margin:0 12px}
+nav{display:grid;gap:6px;margin:38px 0}
+nav a{color:#3d5568;display:flex;padding:9px 12px;text-decoration:none;font-size:14px;gap:10px;line-height:1.6;border-radius:6px}
+nav a:hover,nav a.on{background:#ddf1ec;color:#00695e;font-weight:600}
+em{color:#0b8074;font:600 .9em/1.8 Consolas,monospace;font-style:normal}
+.notes{border-top:1px solid var(--line);color:#547081;padding-top:18px;font-size:13px}
+.notes a{display:block;margin:6px 0}
+main{min-width:0;padding:47px clamp(24px,5vw,72px) 64px}
+h1,h2,h3,strong{color:var(--navy)}h1{font-size:clamp(28px,3.05vw,41px);margin:0;letter-spacing:-1px;line-height:1.35}
+header{margin-bottom:40px}header p:first-of-type{font-size:13px;color:#4e697b;margin:12px 0 23px}
+header p:nth-of-type(2){font-size:18px;line-height:1.8;border-left:4px solid #098176;padding:3px 0 3px 19px}
+header p:last-child{color:#597082;font-size:14px}
+section{border-top:1px solid var(--line);margin:40px 0 50px}h2{display:flex;align-items:baseline;gap:15px;font-size:27px;line-height:1.45;margin:26px 0 16px}
+h2 em{font-size:.74em}h3{font-size:20px;font-weight:650;margin:31px 0 13px}
+p{margin:14px 0}li{margin:9px 0}ol,ul{padding-left:25px}li::marker{color:var(--teal);font-weight:bold}
+code{background:#edf3f5;color:#24546b;font: .9em/1.7 Consolas,monospace;padding:.12em .28em;border-radius:4px;word-break:break-word}
+.table{margin:22px 0;border:1px solid var(--line);border-radius:8px;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14.5px;line-height:1.7;table-layout:fixed}
+td,th{padding:11px 15px;vertical-align:top}th{background:#e7f1f4;color:#1b4355;font-weight:600}
+td{border-top:1px solid #e0e8ed}td:first-child{color:#12394f;font-weight:600}th:first-child{width:24%}tr:nth-child(even){background:#f8fafb}
+figure{margin:22px 0 10px;background:#f1f6f8;border-radius:10px;padding:12px 10px}.wide{overflow:auto}
+svg{display:block;width:100%;min-width:690px;height:auto}svg .box{fill:white;stroke:#b7cbd6;stroke-width:1.2}svg .box.main{fill:#14394e;stroke:#14394e}svg .box.data{fill:#dcf1eb;stroke:#82beb4}
+svg .lbl{font-size:17px;font-weight:650;fill:#1c374a}svg .sub{font-size:14px;fill:#3c6274}svg .lbl.main{fill:white}svg .sub.main{fill:#cde6f4}svg .hint,svg .step{font-size:14.7px;fill:#316377}svg text.data{fill:#075f55}
+.cap{font-size:14px;color:#496578;margin:10px 0 22px}
+footer{padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:#688394;font-size:13px}
+@media(max-width:1010px){.layout{display:block}aside{border-bottom:1px solid var(--line)}.stick{padding:18px 0;max-height:none}.brand,.notes{display:none}nav{margin:10px 0 0;grid-template-columns:repeat(4,1fr)}nav a{padding:5px 7px;gap:5px;font-size:13px}main{padding-top:29px}}
+@media(max-width:700px){nav{grid-template-columns:1fr 1fr;gap:2px}main{padding:26px 17px}aside{padding:0 10px}body{font-size:15px}h2{font-size:22px;gap:9px}h3{font-size:18px}header p:nth-of-type(2){font-size:16px}thead th:first-child{width:28%}td,th{padding:10px 8px}figure:before{content:'左右滑动查看全图';font-size:12px;color:#496578}table{min-width:540px}.table:before{content:'左右滑动查看表格';display:block;font-size:12px;padding:3px 9px;color:#496578}}
+@media print{@page{size:A4;margin:15mm 14mm}body{font-size:10pt;line-height:1.55;print-color-adjust:exact}aside,footer{display:none}.layout{display:block}main{padding:0}header{margin:0}header p:nth-of-type(2){font-size:12pt}h1{font-size:24pt}h2{font-size:17pt}h3{font-size:13pt}h1,h2,h3,figure{break-after:avoid}section{margin:20px 0}figure,tr,li{break-inside:avoid}svg{min-width:0}table,.cap{font-size:9pt}td,th{padding:6px 8px}.table,.wide{overflow:visible}.table:before,figure:before{display:none}table{min-width:0}a{color:inherit;text-decoration:none}}
+
+ .strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:24px}
+.strip div{border-radius:9px;background:#eef8f6;border:1px solid #c6e5dc;padding:15px 20px;color:#305c64}
+.strip strong{display:block;font-size:21px;color:#046c60}.strip .blocked{background:#fff7eb;border-color:#edd7bb}.blocked strong{color:#934d14}
+.strip .blocked{background:#fff4e8}.strip .blocked strong{color:#8a421b}pre code{white-space:pre}td strong{color:#075c55}#s1 td:last-child strong{color:#92470b}
+details{margin:7px 0;padding:8px 14px}summary{cursor:pointer}summary b{color:#056e63}details.change{background:#fff5e6;border-color:#e9ba77}.change summary b{color:#8e490c}code{overflow-wrap:anywhere}h1{font-size:clamp(25px,3vw,36px)}
+</style></head><body><div class="layout" id="top"><aside><div class="stick"><div class="brand">Agent_Eval</div>
+<div class="tag">M9.2　/　34</div><nav><a href="#s1"><em>01</em>本机验证结果</a><a href="#s2"><em>02</em>如何继续或重试</a><a href="#s3"><em>03</em>恢复规则与存储</a><a href="#s4"><em>04</em>验收边界</a></nav><div class="notes">本机模拟记录<a href="34-Agent_Eval-M9.2隔离执行与断点恢复.md">Markdown 版本 ↗</a><a href="README.md">项目文档目录 ↗</a></div></div></aside>
+<main><header><h1>M9.2 隔离执行与断点恢复</h1>
+<p><a href="#s1">查看本机模拟轨迹</a> · <a href="33-Agent_Eval-M9.1实验清单与身份管理.md">M9.1 身份契约</a> · <a href="../experiments/rehearse.py">演练入口</a> · <a href="../experiments/journal.py">持久化日志</a></p>
+<p><strong>先登记，再执行，结果单独提交。</strong> 计划中的每个样本拥有独立的尝试序列。模拟执行只写本地输入指纹、会话标记和合成输出，既不读取登录态，也不会写入评分库。M9.1 输出的清单仍不可直接执行。</p>
+<div class="strip"><div><small>模拟完成</small><strong>8 / 8 个样本</strong><small>4 对独立会话</small></div>
+<div class="blocked"><small>第 2 个样本</small><strong>1 次失败，1 次重试</strong><small>两份记录都已保留</small></div>
+<div><small>完整计划再次恢复</small><strong>0 条新增尝试</strong><small>跳过全部成功样本</small></div></div></header>
+<section id="s1"><h2><em>01</em>本机验证结果</h2><p>采用 M8 默认的 4 对预览，按计划顺序完成以下步骤。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>操作</th>
+<th style="text-align: right;">本次新增尝试</th>
+<th style="text-align: right;">累计成功样本</th>
+<th style="text-align: right;">待首次执行</th>
+<th style="text-align: right;">最新失败</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>完成第一侧后暂停</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>恢复并模拟第二侧失败</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr>
+<td>明确指定该失败尝试重试</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>恢复剩余样本</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>对同一完整计划再运行</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table></div>
+<p>最终 8 个样本、9 次尝试。表中的失败数只统计每个样本最后一次尝试。第 2 个样本的首次失败仍可从 attempts 查询。complete 只表示模拟生命周期完成，不能推断回答正确或校准有效。</p>
+<p>另用独立子进程验证进程意外退出。M2 的 9 个样本中，第 1 个已成功，第 2 个已写会话标记但尚未提交结果。进程退出后保留 1 个成功、1 个结果未知、7 个未开始。恢复只处理后 7 个。指定第 2 个样本的原尝试编号后才会重新执行。</p><h3>9 次模拟尝试 · 按登记顺序展开</h3><details><summary>01　样本 1　·　第 1 对 / 对照组　·　第 1 次　<b>成功</b></summary>
+ <p>样本编号　<code>42ca9ff6d85345f83720d72cd6e13b33ead1d0099c0227b95757b5011223c39e</code><br>尝试编号　<code>236407b1a8a2802c58e1cedb2e86d7fab9ffda79eb00d7ca42a7da0946b697c3</code><br>预分配答案编号　<code>exp-236407b1a8a2802c58e1cedb2e86d7fa/ec-0401#0|natural|1</code></p></details><details class="change"><summary>02　样本 2　·　第 1 对 / 实验组　·　第 1 次　<b>模拟失败</b></summary>
+ <p>样本编号　<code>9e1f18cb8c4fd0f82ef9f4d71f6dd442b23ad742d2a71d7a66b86f5c36b9e2ef</code><br>尝试编号　<code>455c0619aa42d2aa4dbffef052cb22c3fcc7e08517fa2d2ed14eac00a6210a88</code><br>预分配答案编号　<code>exp-455c0619aa42d2aa4dbffef052cb22c3/ec-0401#0|natural|1</code></p></details><details class="change"><summary>03　样本 2　·　第 1 对 / 实验组　·　第 2 次　<b>重试成功</b></summary>
+ <p>样本编号　<code>9e1f18cb8c4fd0f82ef9f4d71f6dd442b23ad742d2a71d7a66b86f5c36b9e2ef</code><br>尝试编号　<code>d3f479d7023e42179049a4269963df8c2913765710913350ccca5ba72d2de619</code><br>预分配答案编号　<code>exp-d3f479d7023e42179049a4269963df8c/ec-0401#0|natural|1</code></p></details><details><summary>04　样本 3　·　第 2 对 / 实验组　·　第 1 次　<b>成功</b></summary>
+ <p>样本编号　<code>d35354e4b5364af7b7bc0be3473a8ae58eef7bcff78ca910b0cfdecd45c054a1</code><br>尝试编号　<code>98cee01b648890c7be54b829ca374fa1f6746aacba6a844f7298956b816b680e</code><br>预分配答案编号　<code>exp-98cee01b648890c7be54b829ca374fa1/ec-0401#0|natural|2</code></p></details><details><summary>05　样本 4　·　第 2 对 / 对照组　·　第 1 次　<b>成功</b></summary>
+ <p>样本编号　<code>4c96d54d5eb243ea4ae359d07f074048c55b1ae6cc3429da413e35d45fc9e6d2</code><br>尝试编号　<code>53b9e636fbfd53fb8d6d4a50bd42bfaf94bd6e3a9e99f8f46f1b7fbeec2d132f</code><br>预分配答案编号　<code>exp-53b9e636fbfd53fb8d6d4a50bd42bfaf/ec-0401#0|natural|2</code></p></details><details><summary>06　样本 5　·　第 3 对 / 对照组　·　第 1 次　<b>成功</b></summary>
+ <p>样本编号　<code>b989354fbed1722ed08310ef31c026d36a8a59bba5a0768d69ea41f48bf5af71</code><br>尝试编号　<code>5a81c8f7549acb3e6af6c1edaa1dfa6cd1342a3c47c878cd31416283566a9777</code><br>预分配答案编号　<code>exp-5a81c8f7549acb3e6af6c1edaa1dfa6c/ec-0401#0|natural|3</code></p></details><details><summary>07　样本 6　·　第 3 对 / 实验组　·　第 1 次　<b>成功</b></summary>
+ <p>样本编号　<code>dfb065a11e12342f35dc7ae7af7eb018d8913ca09a89b200ffe8a7aeb09ec4bf</code><br>尝试编号　<code>3292e1f25d88b48f62af5ad288356531e81e2d395659bc41599f695cfd0a996a</code><br>预分配答案编号　<code>exp-3292e1f25d88b48f62af5ad288356531/ec-0401#0|natural|3</code></p></details><details><summary>08　样本 7　·　第 4 对 / 实验组　·　第 1 次　<b>成功</b></summary>
+ <p>样本编号　<code>8a4a5eaf0594b10bbc05aceed578018c6d130ede1de4f3dbb2e9d44be91d5615</code><br>尝试编号　<code>18d008e24c93e801ec7af58aaab2f382efdd731e27d725dfcb9063b7caaf5648</code><br>预分配答案编号　<code>exp-18d008e24c93e801ec7af58aaab2f382/ec-0401#0|natural|4</code></p></details><details><summary>09　样本 8　·　第 4 对 / 对照组　·　第 1 次　<b>成功</b></summary>
+ <p>样本编号　<code>8be53e6858a3b78e2fc3baa962679b99823dc70ea25f3008097953cf4be83487</code><br>尝试编号　<code>314ae7949c631f45c2fb04c4e2700f686ec1fb72e2dcfff4542b98aaab654085</code><br>预分配答案编号　<code>exp-314ae7949c631f45c2fb04c4e2700f68/ec-0401#0|natural|4</code></p></details></section>
+<section id="s2"><h2><em>02</em>如何继续或重试</h2><p>在项目根目录运行。默认 M8 示例在本机已完成，重复运行不会重置。也可用 --plan 指向 M8 页面导出的原始 ExperimentPreview。使用另一份计划可独立演练。</p>
+<pre><code class="language-powershell">python -B -m experiments.rehearse --example followup --status
+python -B -m experiments.rehearse --example followup
+</code></pre>
+<p>以下是首次使用一份新计划时的演练顺序。--fail-at 取清单中从 1 开始的绝对序号，--limit 只限制本次新增尝试数。</p>
+<pre><code class="language-powershell">python -B -m experiments.rehearse --example scope --limit 1
+$report = python -B -m experiments.rehearse --example scope --fail-at 2 | ConvertFrom-Json
+python -B -m experiments.rehearse --example scope --retry $report.retryable[0]
+python -B -m experiments.rehearse --example scope
+</code></pre>
+<p>M9.1 的 --retry 用于预览尝试号。M9.2 的 --retry 只接受最新失败或中断的完整 attempt_id，成功、过期、跨计划的编号均拒绝。重试只处理指定的一条，原计划中的其他样本需另行恢复。对结果未知的真实任务，未来应先核对远端状态和费用，再决定是否重新发送。</p></section>
+<section id="s3"><h2><em>03</em>恢复规则与存储</h2><div class="table"><table>
+<thead>
+<tr>
+<th>最新状态</th>
+<th>普通恢复</th>
+<th>指定重试</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>没有尝试</td>
+<td>按原序执行</td>
+<td>不允许</td>
+</tr>
+<tr>
+<td>ok</td>
+<td>跳过，核对历史证据</td>
+<td>不允许</td>
+</tr>
+<tr>
+<td>failed</td>
+<td>保留失败，继续未开始样本</td>
+<td>创建下一次尝试</td>
+</tr>
+<tr>
+<td>interrupted</td>
+<td>保留现场，继续未开始样本</td>
+<td>创建下一次尝试</td>
+</tr>
+</tbody>
+</table></div>
+<p>数据位于 archive/rehearsals/计划编号/。同一计划只对应一份演练历史。每次进入均先重编译预览，核对冻结清单、历史身份、结果摘要及已完成的收据和会话标记。发现冲突停止。独立的 writer.sqlite 写锁覆盖整次操作，活动期间同一计划的第二个入口会被拒绝。操作系统释放进程锁后才可接管。</p>
+<ul>
+<li>attempts.sqlite 内 frozen 保存原清单，starts 保存已登记尝试，outcomes 只追加已提交结果。两次提交之间中断会留下没有结果的开始记录。</li>
+<li>每个 run_id 拥有独立 work 和 session 目录。输入收据不含完整提示，合成输出不是真实业务回答。</li>
+<li>用户检查进度时应读取报告中的 pending、failed 和 interrupted。命令成功返回报告只代表检查过程正常完成。</li>
+<li>数据库和收据需要一起保存。摘要用于发现意外漂移，不能防止有写权限的人同时修改记录及摘要。</li>
+</ul></section>
+<section id="s4"><h2><em>04</em>验收边界</h2><p><a href="../tests/test_rehearsal.py">自动化检查</a>覆盖实际中断、并发占用、历史错配、重试误用、证据漂移和 M8 同一配对恢复。执行 <code>python -B -m pytest -q tests/test_rehearsal.py</code>。</p>
+<p>当前是串行的单机模拟调度。未启动真实 Runner 或检查远端请求是否完成，尚未验证真实 Skill 副本和网关的故障恢复。合成尝试不得进入正式答案表。M9.3 可先在临时测试库验证去重、证据归属和逐指标配对分母。</p></section>
+<footer><a href="#top">返回顶部 ↑</a></footer></main></div></body></html>

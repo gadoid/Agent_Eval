@@ -20,8 +20,19 @@ assert.equal(profile.skills_mode,'isolated')
 assert.equal(profile.dsh.profile,'evalmin')
 assert.equal(await inventoryStale(profile),null)
 const source = spec.accountSource ?? 'evaluation'
-if (source === 'desktop' && action === 'send') {
-  assert.equal(basename(dirname(dir)), 'm5-ec0401-rc5-pair01-v4')
+if (action === 'send') {
+  assert.equal(source,'desktop')
+  const expected = spec.model === 'deepseek-v4-flash'
+    ? 'm5-ec0401-rc5-deepseek-v4-flash-pair01' : 'm5-ec0401-rc5-pair01-v4'
+  assert.equal(resolve(dirname(dir)), resolve('archive/experiments',expected))
+  assert.equal(basename(dir), spec.group)
+  assert(['A', 'B'].includes(spec.group))
+  if (spec.group === 'A') {
+    const first = JSON.parse(await readFile(join(dirname(dir),'B','record.json'),'utf8'))
+    assert.equal(first.status, 'ok')
+    assert.equal(first.turns.length, 2)
+    assert(first.turns.every(turn => turn.status === 'ok') && first.final_output)
+  }
 }
 const adapter = new DshAdapter(profile, undefined, source)
 assert.equal(adapter.version,'0.2.2-rc.5')
@@ -38,7 +49,7 @@ if(action==='prepare'){
   const skills = JSON.parse(await readFile(metadata,'utf8'))
   assert.equal(await hashTree(skills.dirs),skills.sha256)
   assert.equal(spec.row.uid,'ec-0401#0')
-  assert.equal(profile.model,'glm-5.3-flash')
+  assert(['glm-5.3-flash','deepseek-v4-flash'].includes(profile.model))
   assert.equal(profile.reasoning_effort,'high')
   await writeFile(join(dir,'started'),new Date().toISOString(),{flag:'wx'})
   const record = await runEpisode({runId:spec.run_id,row:spec.row,mode:'natural',trial:1,

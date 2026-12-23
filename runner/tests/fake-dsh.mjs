@@ -72,6 +72,13 @@ function main() {
 
   const frame = (type, data) => JSON.stringify({ type, seq: state.seq++, time: new Date().toISOString(), data })
   const events = [frame('user/message', { message: { content: [{ type: 'text', text: prompt }] } })]
+  const followup = process.env.AGENT_EVAL_FIXTURE === 'ec0401-followup'
+  if (followup) {
+    const model = JSON.parse(/^    model: (".*")$/m.exec(overlay)[1])
+    const effort = JSON.parse(/^    reasoningEffort: (".*")$/m.exec(overlay)[1])
+    if (effort !== 'high') throw Error('unexpected effort')
+    events.push(frame('request/header', { header: { config: { model }, tools: [{ name: 'fixture-skill' }] } }))
+  }
 
   const forced = [...prompt.matchAll(/(?:^|\s)\/([a-z0-9-]+)(?=\s|$)/g)].map((m) => m[1])
   for (const name of forced) {
@@ -87,10 +94,14 @@ function main() {
   if (prompt.includes('[badskill]')) call('nope', `c${String(state.seq)}`, false)
 
   const context = state.users.length > 0 ? `（上下文：${state.users[0]}）` : ''
-  events.push(frame('assistant/message', { message: { content: [{ type: 'text', text: `回答：${prompt}${context}` }] }, usage: { inputTokens: 120, outputTokens: 30, reasoningTokens: 5 } }))
+  const answer = followup ? `模拟第 ${state.users.length + 1} 轮：最长 T+5 工作日` : `回答：${prompt}${context}`
+  events.push(frame('assistant/message', { message: { content: [{ type: 'text', text: answer }] }, usage: { inputTokens: 120, outputTokens: 30, reasoningTokens: 5 } }))
   events.push(frame('step/end', {}))
   events.push(frame('turn/end', { reason: { kind: prompt.includes('[incomplete]') ? 'max-steps' : 'completed' } }))
   state.users.push(prompt)
+  if (followup) {
+    writeFileSync('receipt.json', JSON.stringify({ id: state.id, users: state.users, overlay }))
+  }
 
   const header = JSON.stringify(state.noid ? { type: 'session', delegationDepth: 0 } : { type: 'session', id: state.id, delegationDepth: 0, cwd: process.cwd() })
   const body = `${events.join('\n')}\n`

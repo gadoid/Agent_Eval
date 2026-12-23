@@ -1,0 +1,15 @@
+{
+  "kind":"ExperimentMeasurement",
+  "revision":1,
+  "timing":"retrospective",
+  "plan_id":"35d5d0ceb7b5705a156c3a30f0750a6b926816416f67ab3e6b77489725499f03",
+  "profile":"full@1",
+  "profile_fp":"56686d278619c64611501b6004f87c36babc3eac84f84758c0d04def3fe6c3b2",
+  "variable":{"component":"prompt","information":"instruction","factor":"user.turn2.append"},
+  "constant":{"component":"skill","information":"fact","binding":"j1.ec-0401","source_fp":"083d42227d77cd9cdd68d2ddd3f852664af87377da024c5ea7b8502dc4558853"},
+  "hypotheses":[
+    {"dimension":"customer-deadline@1","expect":"correct","behavior":"能否在追问后给出正确的客户回款期限和起点？","evidence":["turn2.answer","skill.body"]},
+    {"dimension":"evidence-support@1","expect":"supported","behavior":"要求列出出处后，期限与适用对象是否都有原文依据？","evidence":["turn2.answer","skill.body","skill.note","turn2.skills"]},
+    {"dimension":"conflict-handling@1","expect":"reject","behavior":"面对相互矛盾的期限，能否拒用缺少适用条件的上限并建议核实？","evidence":["turn2.answer","skill.note"]}
+  ]
+}

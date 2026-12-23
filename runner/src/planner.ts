@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import type { AdapterCapabilities, EvalRow, Mode, Profile, SkippedRow, SkillsMode } from './domain.js'
+import type { AdapterCapabilities, EvalRow, ExperimentAttempt, Mode, Profile, SkippedRow, SkillsMode } from './domain.js'
 import { userTurnsOf } from './domain.js'
 import { INTERVENTIONS } from './interventions/index.js'
 import type { InterventionPlan } from './ports.js'
@@ -117,6 +117,27 @@ export interface PlannedEpisode {
   messages: string[]
   /** 锚点会话（绊线用，trials 已提升到 ≥2） */
   anchor?: boolean
+}
+
+export interface RegisteredEpisode {
+  episode: PlannedEpisode
+  identity: ExperimentAttempt
+  runId: string
+  source: string
+  evalsetSha: string
+}
+
+/** 输入已由预登记编译器重建。每侧独立规划，保留原题 uid 和试次。 */
+export function planRegistered(row: EvalRow, profile: Profile, capabilities: AdapterCapabilities,
+  trial: number, method?: SnapshotMethod): PlannedEpisode {
+  const plan = planEpisodes([row], profile, capabilities, 'dsh-cli', {
+    modes: ['natural'], trials: 1, anchors: [], skillsMode: profile.skills_mode, method,
+  })
+  const episode = plan.episodes[0]
+  if (plan.episodes.length !== 1 || episode.mode !== 'natural' || episode.messages.length !== 2) {
+    throw new ConfigError('实验与测法不匹配，或用例被跳过')
+  }
+  return { ...episode, trial }
 }
 
 export interface PlanOptions {

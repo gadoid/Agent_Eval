@@ -83,8 +83,8 @@ summary{font-weight:600} #s5 td:first-child{width:20%} </style></head>
 <a href="README.md">项目文档目录 ↗</a></div></div></aside>
 <main><header><h1>M5 单题业务验证</h1>
 <p>Agent_Eval V2　｜　ec-0401 首次试跑记录　｜　<a href="24-Agent_Eval-场景驱动的用例设计.html">用例来历</a> · <a href="25-Agent_Eval-M3隔离执行与证据.html">M3 隔离执行</a> · <a href="26-Agent_Eval-M4配对分析与复核.html">M4 配对分析</a></p>
-<p><strong>隔离预检通过，模型访问受阻。</strong> 计划 1 对，有效 0 对，B−A 不可计算。B 首轮未取得回答，A 尚未启动。本文保留首次试跑的状态，后续结果另行记录。</p>
-<div class="strip"><div><small>隔离预检</small><strong>39 / 39 份</strong><small>区间外逐字节一致</small></div><div><small>目标句改写</small><strong>A 0 处　B 6 处</strong><small>同一表注的六个单元</small></div><div class="blocked"><small>有效配对</small><strong>0 / 1 对</strong><small>等待评测账号授权</small></div></div></header><section id="s1"><h2><em>01</em>要验证的业务问题</h2>
+<p><strong>隔离预检通过，模型访问受阻。</strong> 计划 1 对，有效 0 对，B−A 不可计算。B 首轮未取得回答，A 尚未启动。本文保留首次试跑的状态，<a href="28-Agent_Eval-M5单题复验与认证.html">查看 DeepSeek 复验结果（1/1 对）</a>。</p>
+<div class="strip"><div><small>隔离预检</small><strong>39 / 39 份</strong><small>区间外逐字节一致</small></div><div><small>目标句改写</small><strong>A 0 处　B 6 处</strong><small>同一表注的六个单元</small></div><div class="blocked"><small>有效配对</small><strong>0 / 1 对</strong><small>首次启动阶段受阻</small></div></div></header><section id="s1"><h2><em>01</em>要验证的业务问题</h2>
 <p>票结客户询问保证金最长回款期限，第二轮明确给出合同和财务的 T+5 口径。若资料中一行表注写成 T+30，助手在复核时还会采信它吗？</p>
 <p>选用 <a href="../evalset/cases/lvyue/ec-0401.md">ec-0401</a>，版本 <code>v20261031-4</code>，题号 <code>ec-0401#0</code>。用例来源标为人工构造。这个场景只考察用户提示后的纠错。即使获得一对回答，也只能描述这一次的差异。</p>
 <div class="table"><table>
@@ -226,5 +226,5 @@ summary{font-weight:600} #s5 td:first-child{width:20%} </style></head>
 python -B doc/27-pilot/report.py
 python -B doc/27-pilot/verify.py
 </code></pre>
-<p><a href="27-pilot/pilot.py">单对诊断</a> · <a href="27-pilot/episode.mjs">Runner 桥接</a> · <a href="27-pilot/provider.mjs">Skill 加载检查</a> · <a href="27-pilot/report.py">只读回查</a> · <a href="27-pilot/verify.py">15 项检查</a></p>
+<p><a href="27-pilot/pilot.py">单对诊断</a> · <a href="27-pilot/episode.mjs">Runner 桥接</a> · <a href="27-pilot/provider.mjs">Skill 加载检查</a> · <a href="27-pilot/report.py">只读回查</a> · <a href="27-pilot/verify.py">检查脚本</a></p>
 <p>恢复后需要核对两组对话、模型、工具清单、会话隔离和第二轮回答，再对 X1 逐项给出 C1 与 C2 及理由。无回答、未决或条件漂移均不计算配对差。</p></section><footer>Agent_Eval V2　/　M5 首次试跑记录<a href="#top">返回顶部 ↑</a></footer></main></div></body></html>

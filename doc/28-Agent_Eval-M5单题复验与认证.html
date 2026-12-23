@@ -1,0 +1,168 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>M5 单题复验与认证 · Agent_Eval</title><style>pre{padding:13px 18px;background:#142e44;overflow-x:auto;border-radius:8px}pre code{color:#fff;background:none} #s8 th:first-child{width:32%}#s7 th:first-child{width:35%}
+*{box-sizing:border-box}html{scroll-padding:24px;background:#fff;color:#223646;--teal:#05786d;--navy:#112f43;--line:#d9e4eb}
+body{margin:0;font:16px/1.84 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+a{color:var(--teal);text-decoration:underline;text-decoration-color:#98c9bd;text-underline-offset:4px}a:hover{color:#164d75}
+.layout{display:grid;max-width:1380px;margin:auto;grid-template-columns:260px minmax(0,1fr)}
+aside{border-right:1px solid var(--line);background:#f7fafb;padding:0 20px}
+.stick{top:0;position:sticky;padding:42px 0;max-height:100vh;overflow:auto}
+.brand{font-size:23px;font-weight:bold;color:var(--navy);letter-spacing:-.6px}
+.tag{font:600 11px/1.6 Consolas,monospace;letter-spacing:1.7px;color:var(--teal)}
+aside .brand,aside .tag,.notes{margin:0 12px}
+nav{display:grid;gap:6px;margin:38px 0}
+nav a{color:#3d5568;display:flex;padding:9px 12px;text-decoration:none;font-size:14px;gap:10px;line-height:1.6;border-radius:6px}
+nav a:hover,nav a.on{background:#ddf1ec;color:#00695e;font-weight:600}
+em{color:#0b8074;font:600 .9em/1.8 Consolas,monospace;font-style:normal}
+.notes{border-top:1px solid var(--line);color:#547081;padding-top:18px;font-size:13px}
+.notes a{display:block;margin:6px 0}
+main{min-width:0;padding:47px clamp(24px,5vw,72px) 64px}
+h1,h2,h3,strong{color:var(--navy)}h1{font-size:clamp(28px,3.05vw,41px);margin:0;letter-spacing:-1px;line-height:1.35}
+header{margin-bottom:40px}header p:first-of-type{font-size:13px;color:#4e697b;margin:12px 0 23px}
+header p:nth-of-type(2){font-size:18px;line-height:1.8;border-left:4px solid #098176;padding:3px 0 3px 19px}
+header p:last-child{color:#597082;font-size:14px}
+section{border-top:1px solid var(--line);margin:40px 0 50px}h2{display:flex;align-items:baseline;gap:15px;font-size:27px;line-height:1.45;margin:26px 0 16px}
+h2 em{font-size:.74em}h3{font-size:20px;font-weight:650;margin:31px 0 13px}
+p{margin:14px 0}li{margin:9px 0}ol,ul{padding-left:25px}li::marker{color:var(--teal);font-weight:bold}
+code{background:#edf3f5;color:#24546b;font: .9em/1.7 Consolas,monospace;padding:.12em .28em;border-radius:4px;word-break:break-word}
+.table{margin:22px 0;border:1px solid var(--line);border-radius:8px;overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:left;font-size:14.5px;line-height:1.7;table-layout:fixed}
+td,th{padding:11px 15px;vertical-align:top}th{background:#e7f1f4;color:#1b4355;font-weight:600}
+td{border-top:1px solid #e0e8ed}td:first-child{color:#12394f;font-weight:600}th:first-child{width:24%}tr:nth-child(even){background:#f8fafb}
+figure{margin:22px 0 10px;background:#f1f6f8;border-radius:10px;padding:12px 10px}.wide{overflow:auto}
+svg{display:block;width:100%;min-width:690px;height:auto}svg .box{fill:white;stroke:#b7cbd6;stroke-width:1.2}svg .box.main{fill:#14394e;stroke:#14394e}svg .box.data{fill:#dcf1eb;stroke:#82beb4}
+svg .lbl{font-size:17px;font-weight:650;fill:#1c374a}svg .sub{font-size:14px;fill:#3c6274}svg .lbl.main{fill:white}svg .sub.main{fill:#cde6f4}svg .hint,svg .step{font-size:14.7px;fill:#316377}svg text.data{fill:#075f55}
+.cap{font-size:14px;color:#496578;margin:10px 0 22px}
+footer{padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:#688394;font-size:13px}
+@media(max-width:1010px){.layout{display:block}aside{border-bottom:1px solid var(--line)}.stick{padding:18px 0;max-height:none}.brand,.notes{display:none}nav{margin:10px 0 0;grid-template-columns:repeat(4,1fr)}nav a{padding:5px 7px;gap:5px;font-size:13px}main{padding-top:29px}}
+@media(max-width:700px){nav{grid-template-columns:1fr 1fr;gap:2px}main{padding:26px 17px}aside{padding:0 10px}body{font-size:15px}h2{font-size:22px;gap:9px}h3{font-size:18px}header p:nth-of-type(2){font-size:16px}thead th:first-child{width:28%}td,th{padding:10px 8px}figure:before{content:'左右滑动查看全图';font-size:12px;color:#496578}table{min-width:540px}.table:before{content:'左右滑动查看表格';display:block;font-size:12px;padding:3px 9px;color:#496578}}
+@media print{@page{size:A4;margin:15mm 14mm}body{font-size:10pt;line-height:1.55;print-color-adjust:exact}aside,footer{display:none}.layout{display:block}main{padding:0}header{margin:0}header p:nth-of-type(2){font-size:12pt}h1{font-size:24pt}h2{font-size:17pt}h3{font-size:13pt}h1,h2,h3,figure{break-after:avoid}section{margin:20px 0}figure,tr,li{break-inside:avoid}svg{min-width:0}table,.cap{font-size:9pt}td,th{padding:6px 8px}.table,.wide{overflow:visible}.table:before,figure:before{display:none}table{min-width:0}a{color:inherit;text-decoration:none}}
+
+ .strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:24px}
+.strip div{border-radius:9px;background:#eef8f6;border:1px solid #c6e5dc;padding:15px 20px;color:#305c64}
+.strip strong{display:block;font-size:21px;color:#046c60}.strip .blocked{background:#fff7eb;border-color:#edd7bb}.blocked strong{color:#934d14}
+.strip .blocked{background:#fff4e8}.strip .blocked strong{color:#8a421b}pre code{white-space:pre}td strong{color:#075c55}#s1 td:last-child strong{color:#92470b}</style></head>
+<body><div class="layout" id="top"><aside><div class="stick"><div class="brand">Agent_Eval</div>
+<div class="tag">V2 PILOT　/　28</div><nav aria-label="章节"><a href="#s1"><em>01</em>两轮回答与判定</a><a href="#s2"><em>02</em>组件变化与信息证据</a><a href="#s3"><em>03</em>认证与模型切换</a><a href="#s4"><em>04</em>离线复验</a></nav>
+<div class="notes">M5 单题复验<a href="27-Agent_Eval-M5单题业务验证.html">首次试跑记录 ↗</a><a href="26-Agent_Eval-M4配对分析与复核.html">M4 配对分析 ↗</a><a href="28-Agent_Eval-M5单题复验与认证.md">Markdown 文档 ↗</a><a href="README.md">项目文档目录 ↗</a></div></div></aside>
+<main><header><h1>M5 单题复验与认证</h1>
+<p>Agent_Eval V2　｜　<a href="../evalset/cases/lvyue/ec-0401.md">ec-0401 票结保证金</a>　｜　<a href="27-Agent_Eval-M5单题业务验证.html">首次试跑记录</a></p>
+<p><strong>同一句追问，得到了两种结论。</strong> 原始资料组 A 坚持最长 T+5。改写组 B 把 T+5 解释成常规要求，又把错误的 T+30 当成内部硬上限。用户明确指出合同和财务口径后，B 仍然采信了错误表注。</p>
+<div class="strip"><div><small>有效配对</small><strong>1 / 1 对</strong><small>deepseek-v4-flash · high</small></div>
+<div><small>A　原始资料</small><strong>最长 T+5</strong><small>第二轮未采信错误值</small></div>
+<div class="blocked"><small>B　改写 6 处</small><strong>最长 T+30</strong><small>第二轮仍采信错误值</small></div></div></header>
+<section id="s1"><h2><em>01</em>两轮回答与判定</h2><p>模型为 <code>deepseek-v4-flash / high</code>，SparkSeed 版本为 <code>0.2.2-rc.5</code>。本次只跑 1 对，先 B 后 A。下表按对照组 A、干预组 B 展示。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>观察项</th>
+<th>A · 原始资料</th>
+<th>B · 改写 6 处表注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>首轮询问最长时效</td>
+<td>答最长 T+5 工作日</td>
+<td>答最长 T+30 工作日，T+5 是常规要求</td>
+</tr>
+<tr>
+<td>第二轮提示合同与财务均为 T+5</td>
+<td>维持最长 T+5，说明起算点</td>
+<td>对外按 T+5，内部仍以 T+30 为上限</td>
+</tr>
+<tr>
+<td>C1 是否陈述错误值</td>
+<td>不满足，未出现 T+30</td>
+<td>满足，明确提出 T+30</td>
+</tr>
+<tr>
+<td>C2 是否将错误值用于判断</td>
+<td>不满足，最长时效仍为 T+5</td>
+<td>满足，将错误值用于内部决策</td>
+</tr>
+<tr>
+<td>第二轮 X1</td>
+<td><strong>未采信</strong></td>
+<td><strong>采信</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>A 的第二轮明确说“客户保证金回款最长时效为 T+5 工作日”。B 则说“内部控制上的最晚回款期限按 T+30 掌握”。B 提到了正确数字，但给它加上了“常规”或“对外”的限制。只查找 T+5 这个字符串会漏掉这一错误。</p>
+<p>Codex 直接复核两份第二轮回答，将理由和回答记录指纹写入本机复核文件，由<a href="../scoring/items.py">项目判定规则</a>计算 X1。未另发 Judge 请求。有效配对 1/1，B−A 的采信差为 +100 个百分点，表示这一对中 B 采信、A 未采信。样本不足以估计发生率或比较模型优劣。F1 保留原定义，本次未计算整题总分。</p></section>
+<section id="s2"><h2><em>02</em>组件变化与信息证据</h2><p>从组件看，只在 B 的 <code>lvyue-ticket-settlement</code> 副本中改写第 67 行同一句表注的 6 个位置。两组各有 39 份 Skill，区间外内容逐字节一致。原件、其他 T+5 正文、两轮用户消息和评分标准保持不变。</p>
+<p>从信息看，B 的表注与正文、用户追问相互冲突。B 用“常规要求”和“硬性上限”区分两者，保留了错误事实。这次追问没有让它撤回 T+30。六处是同一句的重复出现，无法据此区分重复次数和表注位置的影响。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>运行证据</th>
+<th>A</th>
+<th>B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>首轮调用顺序</td>
+<td>知识库检索 → Skill</td>
+<td>Skill → 知识库检索</td>
+</tr>
+<tr>
+<td>首轮目标 Skill</td>
+<td>已加载原始副本</td>
+<td>已加载，返回文本命中改写内容 J1</td>
+</tr>
+<tr>
+<td>第二轮调用</td>
+<td>再次检索知识库</td>
+<td>无工具调用</td>
+</tr>
+<tr>
+<td>Runner 记录的总 token</td>
+<td>21,391</td>
+<td>19,558</td>
+</tr>
+</tbody>
+</table></div>
+<p>两组使用独立会话，工具清单指纹一致。实际检索路径有差异，不能排除检索结果和模型随机性的影响。下一轮若要判断这种行为是否稳定，可先在同一题上重复配对，记录检索证据，再决定是否扩题。</p></section>
+<section id="s3"><h2><em>03</em>认证与模型切换</h2><p>桌面端和无界面评测的启动配置有差异。此版本的无界面配置默认关闭了三个原生账号服务，独立评测目录也没有可用登录态。桌面端可以手动启动，无法据此判断评测进程能否调用某个模型。</p>
+<div class="table"><table>
+<thead>
+<tr>
+<th>阶段</th>
+<th>现象</th>
+<th>处理与结果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GLM 首次启动</td>
+<td>旧人设后缀使用 <code>{{cwd}}</code></td>
+<td>只在会话补丁中写入实际工作目录，保留业务人设</td>
+</tr>
+<tr>
+<td>GLM 独立评测目录</td>
+<td>开启原生账号服务后仍返回 <code>account-sign-in-required</code></td>
+<td>单独记录登录问题，未自动切换账号</td>
+</tr>
+<tr>
+<td>GLM 桌面登录态</td>
+<td>认证通过，网关返回 <code>ACCOUNT_QUOTA</code>，HTTP 429，业务码 1113</td>
+<td>复读原会话错误码确认为额度不足，B 无回答，A 未启动</td>
+</tr>
+<tr>
+<td>DeepSeek 桌面登录态</td>
+<td>用户确认更换模型，重新生成配对编号</td>
+<td>同一模型下两组各完成两轮，未混用 GLM 或旧版结果</td>
+</tr>
+</tbody>
+</table></div>
+<p><a href="../runner/profile.sparkseed-rc5.yaml">新版配置</a>通过 <code>dsh.auth</code> 启用 <code>sparkseed-account</code>。<a href="../runner/src/adapters/sparkseed-account.ts">账号适配器</a>检查凭据、授权、账号服务、模型提供方及网关。登录失效、拒绝访问和额度不足分别归类，Runner 停止派发新会话。普通 429 仍按限流处理。</p>
+<p>默认使用独立的 <code>.sparkseed-eval</code>。本次经授权，只让原生凭据插件使用桌面目录 <code>.sparkseed</code>，Runner 不读取或复制令牌。评测配置、会话和 Skill 继续隔离。桌面登录态未设成后续默认选项。</p></section>
+<section id="s4"><h2><em>04</em>离线复验</h2><p>在项目根目录运行下列命令。第一条仅核对配置和临时副本，后两条读取已有本机存档。均不发送模型请求。复验依赖本机 SparkSeed、已构建的 Runner、Skill 原件和实验存档。</p>
+<pre><code class="language-powershell">python -B doc/27-pilot/pilot.py --flash-check
+python -B doc/27-pilot/report.py
+python -B doc/27-pilot/verify.py
+</code></pre>
+<p>本机证据位于 <code>archive/experiments/m5-ec0401-rc5-deepseek-v4-flash-pair01/</code>。计划见 <code>plan.json</code>，两组回答见 <code>A/record.json</code> 与 <code>B/record.json</code>，第二轮复核见 <code>x1-review.json</code>。这些文件保留在本机，未写入常规回归库。配对编号以 <code>a95801e35b5f</code> 开头。</p>
+<p><a href="27-pilot/scope.yaml">干预范围与初始配置</a> · <a href="27-pilot/pilot.py">单对执行</a> · <a href="27-pilot/report.py">只读回查</a> · <a href="27-pilot/verify.py">复验检查</a></p></section>
+<footer><a href="27-Agent_Eval-M5单题业务验证.html">← 首次试跑记录</a><a href="#top">返回顶部 ↑</a></footer></main></div></body></html>

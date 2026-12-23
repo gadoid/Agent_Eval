@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path'
 import { buildEvalsetFromMd } from './md-compile.js'
 import { findSessionFiles, inspectSession, renderInspect } from './inspect.js'
 import { runEvaluation } from './orchestrator.js'
+import { registeredRun } from './registered.js'
 import { loadEvalset, loadMethod, planEpisodes } from './planner.js'
 import type { AgentAdapter } from './ports.js'
 import { assertModelConfigComplete, ConfigError, loadProfile } from './profile.js'
@@ -31,6 +32,7 @@ const USAGE = `用法：
   skill-eval inspect <session 日志或目录> [--skill-tool skill]
 
 run 选项：
+  --registration <草案>     核对已冻结计划，仅支持 --adapter fake-dsh 离线演练
   --cases <路径>...           markdown 目录或文件（可重复；与 --evalset 互斥）
   --modes natural,forced    诊断执行：显式指定模式时该 run 标诊断（不进正式分）；
                             不给时按快照测法执行（evalset method.yaml → .snapshot.json）
@@ -77,6 +79,7 @@ async function cmdRun(args: string[], out: NodeJS.WritableStream, err: NodeJS.Wr
     args,
     options: {
       evalset: { type: 'string' },
+      registration: { type: 'string' },
       cases: { type: 'string', multiple: true },
       profile: { type: 'string' },
       out: { type: 'string' },
@@ -105,6 +108,21 @@ async function cmdRun(args: string[], out: NodeJS.WritableStream, err: NodeJS.Wr
     throw new ConfigError(`缺少参数：${missing.map((m) => `--${m}`).join(' ')}\n\n${USAGE}`)
   }
   if (values.evalset && values.cases?.length) throw new ConfigError('--cases 与 --evalset 互斥，只能给一个')
+  if (values.registration !== undefined) {
+    if (!values.registration || !values.evalset || values.adapter !== 'fake-dsh' ||
+        args.some(a => /^--(modes|trials|concurrency|dims|only|topic|anchors|model|reasoning-effort|max-error-rate|title)(=|$)/.test(a))) {
+      throw new ConfigError('预登记仅支持 --evalset 和 --adapter fake-dsh，禁止覆盖实验参数')
+    }
+    try {
+      return await registeredRun({draft:values.registration,profilePath:values.profile!,
+        evalset:values.evalset,output:values.out,dry:values['dry-run'],
+        resume:values.resume,keepWorkspace:values['keep-workspace']},out)
+    } catch (e) {
+      if (e instanceof ConfigError) throw e
+      const reason = (e as {stderr?: string}).stderr?.trim().split('\n').at(-1)
+      throw new ConfigError('预登记校验或执行失败：' + (reason || (e as Error).message))
+    }
+  }
   // P2（doc/15 §3.10）：--modes 不给 → 按快照测法执行（维度→模式）；显式给出 → 诊断执行
   const diagnostic = values.modes !== undefined
   const modes = values.modes === undefined ? (['natural'] as Mode[]) : (list(values.modes) as Mode[])

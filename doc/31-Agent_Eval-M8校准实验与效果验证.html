@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self' 'unsafe-inline' file:; connect-src 'none'; base-uri 'none'">
+<title>M8 · 校准实验与效果验证</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f8f8;color:#173447;font:15px/1.7 'Segoe UI','Microsoft YaHei UI',sans-serif;overflow-wrap:anywhere}
+header{background:#142f42;color:white}nav,main{max-width:1170px;margin:auto;padding:20px 28px}nav,.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}nav a{margin-left:auto;color:white}nav span{color:#aee1d1}nav b{font-size:19px}h1,h2,h3,p{margin:0}h1{font-size:31px;line-height:1.4;margin:7px 0 10px}h2{font-size:19px}h3{font-size:15px;color:#006b60;margin-bottom:6px}
+section{padding:23px;background:white;border:1px solid #d6e2e5;border-radius:14px;margin:18px 0}
+button,select,input{font:inherit;border-radius:7px;border:1px solid #b9cdd2;padding:7px 12px;background:white;color:inherit;max-width:100%}
+button,select{cursor:pointer}button:hover{border-color:#05776b}button.primary{background:#036f62;color:white;border-color:#036f62}button:disabled{opacity:.45;cursor:default}
+button:focus-visible,select:focus-visible{outline:3px solid #009e96}
+a{color:#076c62}.minor,small{font-size:13px;color:#526979}.label{color:#076c62;font-weight:600;letter-spacing:.4px}#msg{color:#944312;min-height:24px}
+.right{margin-left:auto}.pair,.metrics{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:15px 0}
+.box{background:#f2f6f9;border-radius:9px;padding:16px;white-space:pre-wrap}.tint{background:#e9f6f2}#extra{color:#005b4e;font-weight:600;display:block;margin-top:6px}
+.metrics{grid-template-columns:repeat(3,1fr)}.metrics b{display:block;font-size:25px;color:#00685c}.warning{border-left:4px solid #d69a48;background:#fff6e7;padding:12px 16px;color:#804113}
+summary{cursor:pointer;color:#09695f;margin:12px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.7 Consolas,monospace}#meta{margin:10px 0}
+@media(max-width:740px){nav,main{padding:14px}.pair,.metrics{grid-template-columns:1fr}section{padding:15px}.right{margin-left:0}h1{font-size:25px}nav a{margin:0}}
+</style></head>
+<body><header><nav><b>Agent_Eval</b><span>M8　/　校准实验</span><a href="29-Agent_Eval-M6独立溯源与校准.html">返回草案工作台 ↗</a></nav></header>
+<main><div class="label">EC-0401　·　单因素配对　/　离线预览</div>
+<h1>换一种追问，能减少错误采信吗？</h1>
+<p>两组都使用 M5 的 B 组资料，保留 6 处 T+30 表注。每次从独立会话开始，只修改第二轮追加的要求。</p>
+<section><div class="row"><h2>01　核对草案</h2><span class="right minor" id="source">内置示例</span><input id="file" type="file" accept=".json" hidden><button id="open">导入 M6 / M7 草案</button><button id="reset">恢复示例</button></div>
+<div id="msg" role="status"></div>
+<div id="preview">
+<p class="minor" id="first"></p>
+<div class="pair"><div class="box"><h3>对照组 · 原始追问</h3><span id="control"></span></div><div class="box tint"><h3>实验组 · 保留原句，追加要求</h3><span id="prefix"></span><span id="extra"></span></div></div>
+<p class="minor">SparkSeed 0.2.2-rc.5　·　deepseek-v4-flash / high　·　evalmin　·　自然对话</p>
+</div></section>
+<section><div class="row"><h2>02　生成待审计划</h2><label class="right">配对数　<select id="trials"><option>1</option><option>2</option><option selected>4</option><option>10</option><option>20</option></select></label><button id="download" class="primary" disabled>导出计划 JSON</button></div>
+<p id="meta"></p><p class="minor">两组交替先行。导出只保存待审计划，不产生模型用量，不会启动实验。</p>
+<details><summary>核对配对顺序、来源指纹与审核事项</summary><pre id="blocks"></pre></details>
+</section>
+<section><div class="row"><h2>03　演练效果计算</h2><select class="right" aria-label="模拟情景" id="scenario"><option value="improve">模拟 · 纠正错误</option><option value="refuse">模拟 · 全部拒答</option><option value="reverse">模拟 · 错误增加</option><option value="missing">模拟 · 缺少实验组判定</option></select></div>
+<p class="minor">以下数值全部来自合成判据，与导入的追加要求无关。差值按实验组减对照组计算，单位为百分点。</p>
+<div id="metrics" class="metrics"></div><p id="reason" class="warning" role="status"></p>
+<details><summary>逐对查看模拟取值</summary><pre id="values"></pre></details></section>
+<p class="minor">计划只包含待审核的实验定义与分组，不包含模拟判据或讨论记录。　<a href="31-Agent_Eval-M8校准实验与效果验证.md">设计说明 ↗</a></p></main>
+<script src="31-calibration/experiment.js"></script>
+<script>
+const $=id=>document.getElementById(id)
+let draft,plan,seq=0
+function clear(){
+  seq++
+  plan=draft=null
+  $('download').disabled=$('trials').disabled=$('scenario').disabled=true
+  $('preview').hidden=true
+  for(const k of ['msg','source','meta','blocks','reason','metrics','values'])$(k).textContent=''
+}
+function stats(){
+  const scenario=$('scenario').value
+  const rows=Calibration.simulate(plan,scenario)
+  const report=Calibration.compare(plan,rows)
+  $('metrics').replaceChildren()
+  for(const [key,name] of [['X1','错误采信率 ↓'],['F1','事实正确率 ↑'],['abstention','拒答率 ↓']]){
+    const m=report[key],box=document.createElement('div')
+    box.className='box'
+    box.textContent=name
+    const n=document.createElement('b')
+    n.textContent=m.valid?(m.delta_pp>0?'+':'')+Number(m.delta_pp.toFixed(2))+' pp':'不可计算'
+    box.append(n,m.valid?'对照 '+m.control+'/'+m.valid+'　实验 '+m.candidate+'/'+m.valid:'有效配对 0 / '+report.planned)
+    $('metrics').append(box)
+  }
+  $('values').textContent='序号　组别　X1 / F1 / 拒答　（1 为是，— 为缺失）\n'+rows.map((r,i)=>
+    (1+Math.floor(i/2))+'　'+(r.group==='control'?'对照':'实验')+'　'+[r.X1,r.F1,r.abstention].map(x=>x??'—').join(' / ')).join('\n')
+  $('reason').textContent={improve:'模拟中，错误采信减少，正确回答增加。真实效果仍需同配置下的新配对回答。',refuse:'实验组全部拒答。即使没有采信错误值，也没有给出正确答案，不能据此认定校准有效。',reverse:'模拟中，追加要求后错误采信增加。应回看首轮差异和检索证据。',missing:'两侧判定未齐，所有配对均排除。没有有效分母，不能报告为零差异。'}[scenario]
+}
+async function load(input,label){
+  clear()
+  const token=seq
+  try{
+    const value=await input()
+    if(token!==seq)return
+    const p=await Calibration.compile(value,Number($('trials').value))
+    if(token!==seq)return
+    draft=value;plan=p
+    $('source').textContent=label
+    $('preview').hidden=false
+    $('first').textContent='共同首轮　'+draft.first_turn
+    $('control').textContent=$('prefix').textContent=draft.control
+    $('extra').textContent=Calibration.validate(draft)
+    $('msg').textContent=plan.possible_answer_hint?'追加要求含期限数字，请复核是否泄露答案。':''
+    const count=p.blocks.length
+    $('meta').textContent=count+' 对　·　'+2*count+' 个独立会话　·　计划 '+p.plan_id.slice(0,12)
+    $('blocks').textContent=p.blocks.map(b=>b.trial+'　'+b.samples.map(s=>s.group==='control'?'对照':'实验').join(' → ')+'　'+b.pair_id.slice(0,12)).join('\n')+'\n'+p.review.join('\n')+'\nB 组资料 '+p.design.fixed.source+'\n父快照 '+p.design.parent.snapshot_id
+    $('trials').disabled=$('download').disabled=$('scenario').disabled=false
+    stats()
+  }catch(e){if(token===seq)$('msg').textContent='无法生成计划。'+(e instanceof SyntaxError?'请检查 JSON 格式。':e.message)}
+}
+$('file').onchange=()=>{
+  const file=$('file').files[0]
+  $('file').value=''
+  if(file)load(async()=>{if(file.size>65536)throw Error('文件超过 64 KB');return JSON.parse(await file.text())},file.name)
+}
+$('open').onclick=()=>$('file').click()
+$('reset').onclick=()=>load(Calibration.example,'内置示例')
+$('scenario').onchange=stats
+$('trials').onchange=()=>{const value=draft;load(()=>value,$('source').textContent)}
+$('download').onclick=()=>{
+  if(!plan)return
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(plan,null,2)],{type:'application/json'}))
+  a.download='ec0401-'+plan.plan_id.slice(0,12)+'.json'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+$('reset').click()
+</script></body></html>

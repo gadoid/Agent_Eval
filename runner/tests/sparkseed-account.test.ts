@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parse, stringify } from 'yaml'
 import { parseProfile } from '../lib/profile.js'
@@ -38,6 +38,7 @@ describe('SparkSeed Headless 原生账号', () => {
     expect(()=>parseProfile('id: a\ndsh: {auth: literal}')).toThrow(/dsh.auth/)
     expect(()=>parseProfile('id: a\ndsh: {auth: sparkseed-account}')).toThrow(/dsh.home/)
     const dsh = {auth:'sparkseed-account', home:tmpdir()}
+    expect(()=>parseProfile(stringify({id:'a',dsh:{...dsh,home:join(homedir(),'.sparkseed')}}))).toThrow(/独立评测目录/)
     expect(()=>parseProfile(stringify({id:'a',dsh,model_provider:'other'}))).toThrow(/提供方/)
     expect(()=>parseProfile(stringify({id:'a',dsh:{...dsh,env:{API_KEY:'test-only'}}}))).toThrow(/凭据/)
   })
@@ -71,7 +72,9 @@ describe('SparkSeed Headless 原生账号', () => {
     tree[3].config!.baseURL = gateway+'.invalid'
     expect(()=>checkAccountConfig(tree)).toThrow(/网关/)
   })
-  it.each([['ACCOUNT_SIGN_IN_REQUIRED','account-sign-in-required'],
+  it.each([['ACCOUNT_QUOTA 429','account-quota'],
+           ['429','rate-limited'],
+           ['ACCOUNT_SIGN_IN_REQUIRED','account-sign-in-required'],
            ['403','account-access-denied']])('账号错误 %s 不泄漏原始 stderr', async (code, expected) => {
     const dir = await mkdtemp(join(tmpdir(),'sparkseed-auth-'))
     const oldHome = process.env.DSH_HOME

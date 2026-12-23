@@ -1,0 +1,8 @@
+# These files are hashed byte-for-byte in the archived M5 plan.
+doc/22-source/reference.py text eol=lf
+doc/22-source/source.schema.yaml text eol=lf
+doc/23-experiment/plan.py text eol=lf
+doc/23-experiment/experiment.schema.yaml text eol=lf
+runner/profile.sparkseed-rc5.yaml text eol=lf
+runner/profile.sparkseed.yaml text eol=crlf
+scoring/items.py text eol=crlf

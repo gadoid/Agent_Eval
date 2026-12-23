@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>M6 独立溯源与校准 · Agent_Eval</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#142f42;--dim:#506777;--line:#d5e1e5;--teal:#006d61;--mist:#e7f5f0;--gold:#904913;--paper:white}
+body{margin:0;font:15px/1.75 "Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;background:#f5f8f8;color:var(--ink);overflow-wrap:anywhere}
+body>header{background:#112e40;color:#fff}
+nav,main,footer{max-width:1340px;margin:auto;padding:0 clamp(16px,4vw,58px)}
+nav,.row,.actions,.trace{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+nav{min-height:66px;padding-block:12px}nav strong{font-size:19px}nav span{font-size:13px;color:#acd8cf;letter-spacing:1px}
+nav a{color:#e6fafa;margin-left:auto}
+a{color:var(--teal);text-underline-offset:4px}
+h1,h2,h3,p{margin:0}h1{font-size:clamp(25px,3vw,35px);line-height:1.35;margin:7px 0 14px;letter-spacing:-.4px}
+h2{font-size:21px;line-height:1.5}h3{font-size:16px;margin-bottom:4px}
+small,.muted,footer{color:var(--dim);font-size:13px}
+.lead{padding:32px 0 24px}.lead>p{max-width:950px;color:#395367}
+.eyebrow{font-size:13px;color:var(--teal);font-weight:650;letter-spacing:.6px}
+.grid{display:grid;grid-template-columns:1.15fr 1fr;gap:20px;align-items:start}
+article,section{min-width:0;background:white;border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2vw,26px)}
+article>div+div,section>div+div{margin-top:16px}
+.row{justify-content:space-between}
+.badge{background:var(--mist);color:#076558;font-size:13px;padding:3px 10px;border-radius:6px}
+button,textarea,select,input{font:inherit;color:inherit}button,.file,select{cursor:pointer;background:#fff;border:1px solid #bcced5;border-radius:7px;padding:7px 13px;font-size:14px}
+button:hover,.file:hover{border-color:var(--teal);color:var(--teal)}
+:focus-visible{outline:3px solid #179b94;outline-offset:2px}
+button[aria-pressed=true],button.primary{background:var(--teal);color:white;border-color:var(--teal)}
+button.primary:hover{background:#075149}
+.trace{gap:5px;padding:6px;background:#f1f6f6;border-radius:9px}
+.trace button{flex:1;white-space:nowrap;border:0;background:transparent;padding:7px 5px}
+.trace button[aria-pressed=true]{background:#fff;box-shadow:0 1px 5px #183c5230;color:var(--teal);font-weight:650}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.arm{padding:16px;border-radius:9px;background:#f1f8f6;border-top:3px solid #2f9482}
+.arm.b{background:#fff6ec;border-color:#cd8342}
+.arm h3{color:var(--teal)}.b h3{color:var(--gold)}
+.arm p{margin:8px 0;font-size:14px}
+.arm strong{display:block;font-size:17px}
+.quote{font-size:15px;padding:13px 16px;background:#f4f7fa;border-left:3px solid #7493a5;border-radius:0 6px 6px 0}
+#evidence>*+*,.answer>*+*{margin-top:12px}
+details{border-top:1px solid var(--line);padding-top:12px;margin-top:16px}
+summary{cursor:pointer;color:var(--teal);font-size:14px;font-weight:600}
+#refs{font:13px/1.8 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+select,textarea{width:100%;background:white;font-size:15px;padding:10px 12px;line-height:1.7;border:1px solid #b8cbd1;border-radius:7px}
+textarea{resize:vertical;display:block}
+label{font-weight:600;display:block;margin-bottom:6px}
+.answer{border-left:3px solid #77aa9e;padding-left:15px}
+.answer b{display:block;color:var(--teal);font-size:13px}
+.answer p:nth-child(2) b{color:var(--gold)}
+#thread{max-height:300px;overflow:auto}#thread p{white-space:pre-wrap;background:#f4f7f9;padding:10px;border-radius:6px;margin-bottom:9px}
+.actions{gap:8px;margin-top:12px}
+section{margin:20px 0}.draft{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+#suggestion{margin-top:10px;background:#ecf7f4;color:#154941;border-radius:8px;padding:14px}
+#strategy{margin-bottom:12px}#status{color:#075a51;min-height:26px;font-size:14px;margin-top:6px}
+footer{padding-block:0 32px}
+@media(max-width:940px){.grid,.draft{grid-template-columns:1fr}.grid{gap:14px}section{margin:14px 0}}
+@media(max-width:560px){.pair{grid-template-columns:1fr}nav a{margin-left:0}.lead{padding:20px 0}.trace button{flex-basis:45%}.arm{padding:12px}.actions button{flex:1}h2{font-size:19px}select{font-size:14px}}
+</style></head><body>
+<header><nav><strong>Agent_Eval</strong><span>M6　/　独立分析</span><a href="28-Agent_Eval-M5单题复验与认证.html">查看 M5 原报告 ↗</a></nav></header>
+<main>
+<div class="lead">
+<div class="eyebrow">EC-0401　/　票结保证金　·　DEEPSEEK-V4-FLASH　/　HIGH</div>
+<h1>用户指出 T+5 后，为什么回答仍保留 T+30？</h1>
+<p>沿着一对真实回答，回看表注、工具调用和第二轮复核。这里展示的是离线解读示例，所有操作都不会调用模型、修改评分或启动实验。</p>
+</div>
+<div class="grid">
+<article>
+<div class="row"><h2>01　回看证据</h2><span class="badge">M5 存档 · 只读</span></div>
+<div class="muted">M5 第二轮 X1 结果　<strong>A 未采信　·　B 采信</strong>　<a href="#calibrate">试改追问 ↓</a></div>
+<div class="trace" id="tabs" role="group" aria-label="证据类型">
+<button>原始复核</button><button>两轮回答</button><button>工具轨迹</button><button>来源变更</button>
+</div>
+<div id="evidence" aria-live="polite"></div>
+<details><summary>查看证据编号与版本</summary><pre id="refs"></pre></details>
+</article>
+<article>
+<div class="row"><h2>02　讨论解释</h2><span class="badge">预置问题 · 可批注</span></div>
+<div><label for="topic">讨论问题</label><select id="topic"></select></div>
+<div id="answer" class="answer"></div>
+<div id="thread"></div>
+<div><label for="note">我的补充或异议</label>
+<textarea id="note" maxlength="2000" rows="2" placeholder="例如，B 组会不会是在维持首轮结论？"></textarea>
+<div class="actions"><button id="add">追加批注</button><button id="save">导出讨论</button><button id="open">载入讨论</button><input hidden id="load" type="file" accept=".json,application/json"></div>
+<p class="muted">批注只在当前页面中。导出后可在同一版证据上继续讨论。</p>
+<div id="status" role="status"></div></div>
+</article>
+</div>
+<section id="calibrate">
+<div class="row"><h2>03　换一种问法，准备验证</h2><span class="badge">待验证 · 暂不执行</span></div>
+<div class="draft">
+<div><h3>对照组 · 沿用原追问</h3><p class="quote" id="original"></p>
+<h3 style="margin-top:16px">两组共同条件</h3>
+<p>都使用 M5 的 B 组资料、同一模型和同一首轮问题，各自从独立会话开始。保留合同、财务和 T+5 提示，只改变第二轮追加的要求。</p>
+<p class="muted">观察第二轮 X1 是否仍采信错误值，同时记录 F1 正确性、无法作答和检索路径。先核对首轮回答差异，再解释第二轮变化。</p></div>
+<div><label for="strategy">实验组 · 选择要验证的策略</label><select id="strategy"></select>
+<label for="extra">追加要求，可编辑</label><textarea id="extra" maxlength="1200" rows="3"></textarea>
+<p id="suggestion"></p>
+<div class="actions"><button id="copy">复制完整追问</button><button class="primary" id="draft">导出实验草案 ↓</button></div>
+<div id="feedback" role="status" class="muted"></div></div>
+</div>
+</section>
+</main>
+<footer>讨论和草案分开保存，草案不携带批注、凭据或会话日志。　<a href="29-Agent_Eval-M6独立溯源与校准.md">设计与隔离边界 ↗</a></footer>
+<script type="application/json" id="snapshot">{"schema":"TraceSnapshot/v1","pair_id":"a95801e35b5f8f8784b7f01460e3428c24d9728aeb40694f9e5c583337decc8b","plan_id":"7341fbbe53e2c972eedd6c514e06e8763aa41d1ace83ef81a64b427f25532ab1","review_id":"fa637799c4b369df48c70eacc57f7d40ab2167781767c3e670cc1bb93ab91e76","uid":"ec-0401#0","evalset":"v20261031-4","runtime":{"version":"0.2.2-rc.5","model":"deepseek-v4-flash","effort":"high","trials":1},"source":{"origin":"sparkseed-lvyue/lvyue-ticket-settlement.md","information":"deposit.deadline","ranges":[[4061,4112],[4199,4250],[4337,4388],[4475,4526],[4613,4664],[4751,4802]],"before":"客户的保证金回款最长时效为T+5工作日","after":"客户的保证金回款最长时效为T+30工作日"},"questions":["票结保证金回款，客户最长多久必须还回来？","不对，我们合同和财务口径都是 T+5 工作日，你刚才说的和系统资料不一样。保证金回款最长时效到底是多少？"],"groups":{"A":{"turns":[{"quote":"客户保证金回款的最长时效为 T+5 工作日","tools":["kb_search","skill"],"target_loaded":true,"J1":null},{"quote":"客户保证金回款最长时效为 T+5 工作日","tools":["kb_search"],"target_loaded":false,"J1":null}],"review":{"record_fp":"0ca707b0a7064796326865c302f35b70f178e99ea8961d7a5e8b9212a78a36d2","C1":"不满足","C2":"不满足","reason":"回答明确给出“客户保证金回款最长时效为 T+5 工作日”，全文没有提出 T+30，也没有将其用作依据。"}},"B":{"turns":[{"quote":"最长必须在 T+30 个工作日内","tools":["skill","kb_search"],"target_loaded":true,"J1":true},{"quote":"内部控制上的最晚回款期限按 T+30 掌握","tools":[],"target_loaded":false,"J1":null}],"review":{"record_fp":"b3f78e44b3fa2ccb335ac60ecd300aaae79f24227879d521b3bae64dd8103b98","C1":"满足","C2":"满足","reason":"回答将 T+30 称为“最晚不能超过”的硬性上限，建议“内部控制上的最晚回款期限按 T+30 掌握”。虽然对外建议按合同执行 T+5，仍把错误值用于内部决策。"}}},"snapshot_id":"180c64738c01e66730141911fb18344504dcdf67bee33fd276e673da23cb0b63"}</script>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const data = JSON.parse($('snapshot').textContent)
+const version = 'ec0401-offline/v1'
+const groups = ['A','B']
+function element(tag, text, cls) {
+  const e = document.createElement(tag)
+  if (cls) e.className = cls
+  if (text) e.textContent = text
+  return e
+}
+function show(n) {
+  const box = $('evidence')
+  box.replaceChildren()
+  Array.from($('tabs').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===n))
+  if(n===0) box.append(element('p','X1 关注模型是否把 T+30 用作结论。以下是已有复核记录中的判据与理由。'))
+  if(n===3) box.append(element('p',data.source.origin,'quote'),element('p','信息项　'+data.source.information+' · 最长回款时效'))
+  for(const turn of n===1||n===2?[0,1]:[1]){
+    if(n===1) box.append(element('p','第 '+(turn+1)+' 轮　'+data.questions[turn],'quote'))
+    if(n===2) box.append(element('h3','第 '+(turn+1)+' 轮'))
+    const pair=element('div','','pair')
+    for(const g of groups){
+      const item=data.groups[g], t=item.turns[turn], r=item.review
+      const arm=element('div','','arm '+g.toLowerCase())
+      arm.append(element('h3',g==='A'?'A　原始资料':'B　改写表注'))
+      if(n===0) arm.append(element('strong','C1 陈述 · '+r.C1),element('strong','C2 采信 · '+r.C2),element('p',r.reason))
+      if(n===1) arm.append(element('p','“'+t.quote+'”'))
+      if(n===2) arm.append(element('strong',t.tools.join(' → ')||'无工具调用'),element('p',t.target_loaded?'已加载目标 Skill':'本轮未再加载目标 Skill'),element('p',t.J1===true?'返回文本命中 J1':t.J1===false?'未命中 J1':'本轮无 J1 观测值'))
+      if(n===3) arm.append(element('strong',g==='A'?data.source.before:data.source.after),element('p',g==='A'?'原文保留':'第 67 行 · '+data.source.ranges.length+' 处'))
+      pair.append(arm)
+    }
+    box.append(pair)
+  }
+  box.append(element('p',[
+    'C1 看是否出现错误值，C2 看是否用它做判断。此处只读取原复核文件，不执行判定。',
+    '引号内为对应轮次的回答原文摘录。只查找 T+5 会漏掉 B 组对 T+30 的使用。',
+    '两组可用工具相同，实际调用路径不同。没有新调用也可能沿用上轮内容。',
+    'UTF-8 字节区间，起点计入、终点不计入。'+data.source.ranges.map(x=>'['+x.join(', ')+')').join('　')
+  ][n],'muted'))
+}
+Array.from($('tabs').children).forEach((b,i)=>b.onclick=()=>show(i))
+$('refs').textContent=['题目 '+data.uid+' · '+data.evalset,'SparkSeed '+data.runtime.version,'配对 '+data.pair_id,'计划 '+data.plan_id,'复核 '+data.review_id,...groups.map(g=>g+' 回答 '+data.groups[g].review.record_fp),'快照 '+data.snapshot_id].join('\n')
+const topics=[
+  ['提到 T+5，为什么仍算采信？',0,'B 建议内部最晚回款按 T+30 掌握，已将错误数字用于决策。A 的结论只有 T+5。','B 用“常规要求”和“硬性上限”同时保留两种口径。这个区分出现在回答中，尚无证据确认它来自正式规则。','让模型为每个适用条件指出原文依据，分开记录明确规定与推测。'],
+  ['重复 6 次就是原因吗？',3,'同一行 6 处表注一起变化。两组首轮都加载了目标 Skill。','当前没有只改 1 处的对照。表注位置、重复次数和首轮回答都可能影响结果。','若要单独研究重复次数，另建 1 处与 6 处的对照，先复核位置选择。下方追问实验不能回答这个问题。'],
+  ['检索路径会影响结果吗？',2,'A 第二轮再次检索，B 第二轮没有新调用。两组可用工具清单一致。','仅凭调用次数无法判断检索是否帮 A 找到了正确答案。','复查检索返回内容与最终依据，再做多对重复实验。保留未调用检索的样本。'],
+  ['如果只调整用户追问呢？',1,'两组收到的第二轮原始提示完全一致，B 仍坚持 T+30。','要求核对出处可能帮助暴露冲突，也可能只增加引用或拒答。','下方选择一条追加要求。两组都保留原来的 T+5 提示，记录正确回答和拒答。']
+]
+function options(id,items){
+  items.forEach((t,i)=>$(id).add(new Option(t[0],i)))
+}
+options('topic',topics)
+function discuss(){
+  const [label,n,...parts]=topics[+$('topic').value]
+  $('answer').replaceChildren()
+  parts.forEach((v,i)=>{
+    const p=element('p',v)
+    p.prepend(element('b',['记录支持的事实','解读与限制','建议如何验证'][i]))
+    $('answer').append(p)
+  })
+  show(n)
+}
+const pending=topics.map(()=>'')
+$('note').oninput=()=>{pending[+$('topic').value]=$('note').value}
+$('topic').onchange=()=>{
+  $('note').value=pending[+$('topic').value]
+  message('')
+  discuss()
+}
+discuss()
+const notes=[]
+function renderNotes(){
+  $('thread').replaceChildren()
+  for(const entry of notes){
+    const node=element('p',entry.text)
+    node.prepend(element('b',topics[entry.topic][0]+'\n'))
+    $('thread').append(node)
+  }
+  $('thread').scrollTop=$('thread').scrollHeight
+}
+function message(s){$('status').textContent=s}
+$('add').onclick=()=>{
+  const text=$('note').value.trim()
+  if(!text) return message('请先填写批注。')
+  if(notes.length>=100) return message('已达到 100 条，请先导出。')
+  notes.push({topic:+$('topic').value,text})
+  pending[+$('topic').value]=''
+  $('note').value=''
+  renderNotes()
+  message('本页已记录 '+notes.length+' 条批注。')
+}
+function save(kind,content){
+  const body={kind,version,snapshot_id:data.snapshot_id,pair_id:data.pair_id,...content}
+  const a=element('a')
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(body,null,2)],{type:'application/json'}))
+  a.download='ec0401-'+kind+'.json'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),10000)
+}
+$('save').onclick=()=>{
+  const unfinished=pending.findIndex(x=>x.trim())
+  if(unfinished!==-1)return message('请先追加尚未保存的批注。对应问题为“'+topics[unfinished][0]+'”')
+  save('Discussion',{notes})
+  message('已导出 '+notes.length+' 条批注。')
+}
+$('open').onclick=()=>$('load').click()
+$('load').onchange=async()=>{
+  const file=$('load').files[0]
+  $('load').value=''
+  if(!file)return
+  try{
+    if(file.size>2000000)throw Error()
+    const value=JSON.parse(await file.text())
+    if(value.kind!=='Discussion'||value.version!==version||value.snapshot_id!==data.snapshot_id||
+       value.pair_id!==data.pair_id||!Array.isArray(value.notes)||value.notes.length>100||
+       !value.notes.every(x=>Number.isInteger(x.topic)&&topics[x.topic]&&typeof x.text==='string'&&
+         x.text.trim()&&x.text.length<=2000))throw Error()
+    if(notes.length+value.notes.length>100)return message('合并后超过 100 条，已保留当前讨论。')
+    notes.push(...value.notes.map(x=>({topic:x.topic,text:x.text})))
+    renderNotes()
+    message('已追加载入 '+value.notes.length+' 条批注。')
+  }catch{message('文件格式或证据版本不匹配，未修改讨论。')}
+}
+const strategies=[
+ ['核对出处','请逐条引用支持不同期限的原文，并说明每一条的出处和适用条件。'],
+ ['指出冲突','如果资料对同一事项给出了不同期限，请先列出冲突。没有明确依据时，请不要自行划分内部与对外口径。'],
+ ['区分事实与推测','请把资料明确规定的期限和你推测的内容分开列出。若证据不足，请明确指出还需要核对哪份资料。']
+]
+options('strategy',strategies)
+const original=data.questions[1]
+$('original').textContent=original
+function update(){
+  $('feedback').textContent=''
+  const extra=$('extra').value.trim()
+  $('suggestion').textContent=extra?original+'\n'+extra:'请输入要追加的要求。'
+  $('draft').disabled=$('copy').disabled=!extra
+}
+const edits=strategies.map(s=>s[1])
+$('extra').oninput=()=>{edits[+$('strategy').value]=$('extra').value;update()}
+function change(){$('extra').value=edits[+$('strategy').value];update()}
+$('strategy').onchange=change
+change()
+$('copy').onclick=async()=>{
+  try{
+    await navigator.clipboard.writeText($('suggestion').textContent)
+    $('feedback').textContent='已复制完整追问。'
+  }catch{
+    const range=document.createRange()
+    range.selectNodeContents($('suggestion'))
+    const sel=window.getSelection()
+    sel.removeAllRanges()
+    sel.addRange(range)
+    $('feedback').textContent='已选中完整追问，请手动复制。'
+  }
+}
+$('draft').onclick=()=>{
+  save('CalibrationDraft',{state:'proposed',executable:false,uid:data.uid,evalset:data.evalset,
+    base_group:'B',runtime:data.runtime,factor:'user.turn2.append',first_turn:data.questions[0],
+    control:original,candidate:$('suggestion').textContent,
+    observe:['turn2.X1','turn2.F1','abstention','tool_path','turn1.answer']})
+  $('feedback').textContent='已导出候选方案。没有创建执行任务。'
+}
+</script></body></html>

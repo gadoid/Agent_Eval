@@ -28,6 +28,8 @@ ARCHIVE = ROOT / "archive/experiments/m5-ec0401-rc5-pair01-v2"
 ORIGINAL = ARCHIVE.with_name("m5-ec0401-rc5-pair01")
 EVAL_AUTH = ARCHIVE.with_name("m5-ec0401-rc5-pair01-v3")
 RECOVERY = ARCHIVE.with_name("m5-ec0401-rc5-pair01-v4")
+FLASH = ARCHIVE.with_name("m5-ec0401-rc5-deepseek-v4-flash-pair01")
+FLASH_MODEL = "deepseek-v4-flash"
 
 
 def read(path):
@@ -124,7 +126,7 @@ def entry(tree, name):
     return item["config"]
 
 
-def audit_copy(folder, workspace, original, edits, env):
+def audit_copy(folder, workspace, original, edits, env, expected_model):
     meta = read(folder / "copy.json")
     dirs = [folder / "skills" / str(i) for i in range(2)]
     require([Path(d) for d in meta["dirs"]] == dirs, "unexpected directories")
@@ -144,7 +146,7 @@ def audit_copy(folder, workspace, original, edits, env):
             "session path")
     model = entry(tree, "agent-default-model")
     require((model["model"],model["reasoningEffort"],model["provider"]) ==
-            ("glm-5.3-flash","high","deepseek-account"), "model mismatch")
+            (expected_model,"high","deepseek-account"), "model mismatch")
     check = json.loads(call(HOST[:2]+[str(HERE/"provider.mjs"), str(workspace), *meta["dirs"]], env))
     require(check == dict(count=39,roots=2,before=6-len(edits),after=len(edits)), "provider mismatch")
     normalized = deepcopy(tree)
@@ -155,6 +157,8 @@ def audit_copy(folder, workspace, original, edits, env):
     entry(normalized, "session-persistence-jsonl")["root"] = "<session>"
     entry(normalized, "skill-filesystem")["customSkillDirs"] = ["<trade>","<lvyue>"]
     actual_fp = identity("composed/v1",normalized)
+    # 实际模型已计入 auth_config_fp。还原基准值后检查其他字段是否完全一致。
+    entry(normalized,"agent-default-model")["model"] = "glm-5.3-flash"
     desktop = read(folder/"spec.json").get("accountSource") == "desktop"
     for plugin in ("credentials","authorization","deepseek-account"):
         service, = [x for x in normalized if x["id"] == plugin]
@@ -168,18 +172,22 @@ def audit_copy(folder, workspace, original, edits, env):
                 provider=check, evidence=evidence)
 
 
-def check_transition(previous, current):
+def check_transition(previous, current, *, desktop=False, live=True):
+    require(previous["diagnostic_id"] == identity("single-pair/v1",
+            {k:v for k,v in previous.items() if k!="diagnostic_id"}), "previous receipt drift")
     require(current["diagnostic_id"] == identity("single-pair/v1",
             {k:v for k,v in current.items() if k!="diagnostic_id"}), "new receipt drift")
     baseline = deepcopy(current)
     baseline.pop("diagnostic_id")
-    if "account_source" in baseline:
-        require(baseline.pop("account_source") == "desktop", "account scope drift")
+    require(baseline.pop("account_source", "evaluation") == ("desktop" if desktop else "evaluation"),
+            "account scope drift")
     require(baseline.pop("auth_profile_fp") == digest(AUTH_PROFILE.read_bytes()), "auth profile drift")
     fps = {g.pop("auth_config_fp") for g in baseline["checks"].values()}
     require(len(fps)==1 and all(fps), "inconsistent account settings")
-    baseline["diagnostic_id"] = identity("single-pair/v1",baseline)
-    require(baseline == previous, "diagnostic controls drift")
+    # 预检也核对实跑基准，唯一可不同的执行标志为 live。
+    require(previous["live"] is True and current["live"] is live, "execution mode drift")
+    baseline["live"] = previous["live"]
+    require(baseline == {k:v for k,v in previous.items() if k!="diagnostic_id"}, "diagnostic controls drift")
 
 
 def check_recovery():
@@ -196,7 +204,42 @@ def check_recovery():
     check_transition(read(ARCHIVE/"plan.json"), read(EVAL_AUTH/"plan.json"))
 
 
-def run(live=False, desktop=False):
+def check_flash(plan, files, *, live=True):
+    old = read(RECOVERY/"plan.json")
+    check_transition(read(ARCHIVE/"plan.json"), old, desktop=True)
+    scope = deepcopy(old["scope"])
+    scope["runtime"]["model"] = FLASH_MODEL
+    controls = dict(old["controls"], model=FLASH_MODEL)
+    _,task,block,_,preview = experiment(scope, files, controls)
+    require(block["pair_id"] != old["pair"]["pair_id"] and
+            [s["group"] for s in block["samples"]] == ["B","A"], "wrong Flash pair")
+    expected = dict(old, scope=scope, controls=controls, task=task, pair=block,
+                    preview_id=preview["plan_id"], live=live)
+    for g in "AB":
+        fp = plan["checks"][g]["auth_config_fp"]
+        require(fp and fp == plan["checks"]["A"]["auth_config_fp"] and
+                fp != old["checks"][g]["auth_config_fp"], "wrong Flash overlay")
+        expected["checks"][g]["auth_config_fp"] = fp
+    expected.pop("diagnostic_id")
+    expected["diagnostic_id"] = identity("single-pair/v1",expected)
+    require(plan == expected, "Flash controls drift")
+
+
+def check_flash_start():
+    require(not FLASH.exists(), "Flash pair already attempted")
+    b = read(RECOVERY/"B/record.json")
+    require(b["status"]=="error" and not b["final_output"] and b["usage"]["tokens"]["total"]==0
+            and not (RECOVERY/"A/started").exists() and not (RECOVERY/"A/record.json").exists(),
+            "unexpected GLM outcome")
+    code = json.loads(call(["node",str(HERE/"diagnose.mjs"),str(RECOVERY/"B")],os.environ))
+    require(code["errorCode"]=="account-quota", "GLM quota evidence missing")
+
+
+def run(live=False, desktop=False, flash=False):
+    if flash:
+        desktop = True
+        if live:
+            check_flash_start()
     profile, scope = read_yaml(PROFILE), read_yaml(SCOPE)
     auth = read_yaml(AUTH_PROFILE)
     require(auth["dsh"].pop("auth") == "sparkseed-account" and
@@ -219,12 +262,18 @@ def run(live=False, desktop=False):
                     tools=identity("configured/v1",tree, {k:digest(v) for k,v in files.items()}),
                     method="natural-live-isolated", judge="manual-diagnostic",
                     chain="second-turn-X1-C1-C2", rules=digest(Path(items.__file__).read_bytes()))
+    if flash:
+        # plugins 记录基础 evalmin 配置，模型覆盖单独由 model 和实际合并配置锁定。
+        runtime["model"] = controls["model"] = FLASH_MODEL
     row, task, block, edits, preview = experiment(scope, files, controls)
+    def audit(folder, workspace, group):
+        return audit_copy(folder,workspace,files,edits if group=="B" else [],env,runtime["model"])
     with tempfile.TemporaryDirectory(prefix="m5-check-") as tmp:
         if live:
             require(desktop, "only the scoped pair can be sent")
-            check_recovery()
-        out = RECOVERY if live else Path(tmp).resolve()
+            if not flash:
+                check_recovery()
+        out = (FLASH if flash else RECOVERY) if live else Path(tmp).resolve()
         if live:
             out.mkdir(parents=True,exist_ok=False)
         report = dict(kind="SinglePairDiagnostic",live=live,task=task,pair=block,scope=scope,
@@ -247,33 +296,39 @@ def run(live=False, desktop=False):
                  accountSource="desktop" if desktop else "evaluation",
                  model=runtime["model"],effort="high",run_id=out.name+"-"+group,row=effective))
             call(["node",str(HERE/"episode.mjs"),"prepare",str(folder)],env)
-            check = audit_copy(folder,workspace,files,edits if group=="B" else [],env)
+            check = audit(folder,workspace,group)
             report["checks"][group] = check
             print(group,check["provider"],check["tree_fp"][:12],check["config_fp"][:12],flush=True)
         require(report["checks"]["A"]["auth_config_fp"] == report["checks"]["B"]["auth_config_fp"]
                 and sources(profile) == files, "controls drift")
         report["auth_profile_fp"] = digest(AUTH_PROFILE.read_bytes())
         report["diagnostic_id"] = identity("single-pair/v1",report)
-        if live:
-            check_transition(read(ARCHIVE/"plan.json"),report)
+        if flash:
+            check_flash(report,files,live=live)
+        else:
+            check_transition(read(ARCHIVE/"plan.json"), report, desktop=desktop, live=live)
         save(out/"plan.json",report)
         if not live:
             return report
         for group,(folder,workspace) in paths.items():
-            require(audit_copy(folder,workspace,files,edits if group=="B" else [],env)
+            require(audit(folder,workspace,group)
                     == report["checks"][group] and sources(profile)==files, "preflight drift")
             subprocess.run(["node",str(HERE/"episode.mjs"),"send",str(folder)],env=env,
                            cwd=ROOT,check=True,creationflags=subprocess.CREATE_NO_WINDOW)
             record = read(folder/"record.json")
             require(record["status"]=="ok" and len(record["turns"])==2,
                     f'{group}: episode failed ({record.get("error_code","unknown")})')
-            require(audit_copy(folder,workspace,files,edits if group=="B" else [],env)
+            require(audit(folder,workspace,group)
                     == report["checks"][group] and sources(profile)==files,"postflight drift")
         return report
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--desktop-once", action="store_true", help="仅限本次授权的单对试跑，不重复执行")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--desktop-once", action="store_true", help="原 GLM 试跑，不重复执行")
+    modes.add_argument("--flash-check", action="store_true", help="仅核对 DeepSeek 配置和副本")
+    modes.add_argument("--flash-once", action="store_true", help="本次授权的 DeepSeek 单对试跑，不重复执行")
     args = parser.parse_args()
-    run(live=args.desktop_once, desktop=args.desktop_once)
+    run(live=args.desktop_once or args.flash_once, desktop=args.desktop_once,
+        flash=args.flash_check or args.flash_once)

@@ -15,6 +15,7 @@ v9（doc/17 决定 15）：从空库起步，v1–v8 的迁移链删除，旧库
 from __future__ import annotations
 
 import json
+from hashlib import sha256
 import sqlite3
 import threading
 from datetime import datetime
@@ -143,6 +144,15 @@ def _spot_picked(answer_id: str, ratio: float) -> bool:
 
 def answer_id_of(run_id: str, episode_id: str) -> str:
     return f"{run_id}/{episode_id}"
+
+
+def experiment_attempt_id_of(plan_id: str, sample_id: str, attempt: int) -> str:
+    """沿用 M9 清单身份。重试只递增 attempt，不改试次或题目。"""
+    if type(attempt) is not int or attempt < 1:
+        raise ValueError("attempt must be a positive integer")
+    raw = json.dumps(["experiment-attempt/v1", plan_id, sample_id, attempt],
+                     ensure_ascii=False, separators=(",", ":"))
+    return sha256(raw.encode()).hexdigest()
 
 
 def evalset_version_of(manifest: dict | None) -> str:
@@ -920,6 +930,24 @@ class Store:
         return [dict(r) for r in self.conn.execute(
             "SELECT * FROM reviews WHERE answer_id=? ORDER BY review_id", (answer_id,))]
 
+    def annotate_abstention(self, answer_id: str, value: bool, reviewer: str, reason: str) -> None:
+        """实验拒答标注独立于题目可回答性、条目判定及会话总分。"""
+        if type(value) is not bool or not reviewer.strip() or not reason.strip() or not self.answer(answer_id):
+            raise StoreError("拒答标注需要已有回答、评阅人和理由")
+        with self.lock, self.conn:
+            self.conn.execute("""CREATE TABLE IF NOT EXISTS abstentions(
+                id INTEGER PRIMARY KEY, answer TEXT NOT NULL, value INTEGER NOT NULL,
+                reviewer TEXT NOT NULL, reason TEXT NOT NULL)""")
+            self.conn.execute("INSERT INTO abstentions(answer,value,reviewer,reason) VALUES(?,?,?,?)",
+                              (answer_id, int(value), reviewer, reason))
+
+    def abstention(self, answer_id: str) -> dict | None:
+        if not self.conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='abstentions'").fetchone():
+            return None
+        row = self.conn.execute("SELECT id,value,reviewer,reason FROM abstentions WHERE answer=? ORDER BY id DESC LIMIT 1",
+                                (answer_id,)).fetchone()
+        return dict(row) if row else None
+
     def submit_review(self, answer_id: str, item_id: str, value: str, reason: str, reviewer: str,
                       standard_fp: str, chain_sha: str, rules: Rules, rules_sha: str,
                       score: float | None = None) -> tuple[str, str]:
@@ -993,7 +1021,7 @@ class Store:
     # ---------------------------------------------------------------- 有效结论与物化（C9/C10）
 
     @staticmethod
-    def effective(vrow: dict, reviews: list[dict]) -> Verdict:
+    def effective_review(vrow: dict, reviews: list[dict]) -> dict | None:
         """有效结论（§6.3）＝最后一条有效人工改判 ?? 机器结论。
         改判有效：answer_sha 与该条目当前回答一致、item_sha 与该期望下条目指纹一致、
         取值在条目类型 scale 内。改判不绑定期望或链配置。"""
@@ -1003,8 +1031,12 @@ class Store:
                  and r["item_sha"] is not None and r["item_sha"] == vrow["item_sha"]
                  and r["value"] in SCALES.get(vrow["kind"], ())
                  and (r.get("score") is None or _valid_score(r["score"]))]
-        if valid:
-            r = valid[-1]
+        return valid[-1] if valid else None
+
+    @staticmethod
+    def effective(vrow: dict, reviews: list[dict]) -> Verdict:
+        r = Store.effective_review(vrow, reviews)
+        if r is not None:
             return Verdict(r["value"], "human", "review", reason=r["reason"] or "", score=r.get("score"))
         return Verdict(vrow["value"], vrow["source"] or "", vrow["operator"] or "", reason=vrow["reason"] or "",
                        score=vrow.get("score"))
@@ -1112,11 +1144,11 @@ class Store:
         if cands:
             aids = list(by_answer)
             qmarks_a = ",".join("?" * len(aids))
-            vr_by_answer: dict[str, list[dict]] = {}
+            vr_by_answer: dict[str, list[sqlite3.Row]] = {}
             for v in self.conn.execute(
                     f"SELECT answer_id, standard_fp, item_id, kind, value, item_sha, answer_sha FROM verdicts"
                     f" WHERE answer_id IN ({qmarks_a}) AND chain_sha = ?", (*aids, chain_sha)):
-                vr_by_answer.setdefault(v["answer_id"], []).append(dict(v))
+                vr_by_answer.setdefault(v["answer_id"], []).append(v)
             reviews_by_answer: dict[str, list[dict]] = {}
             for rv in self.conn.execute(
                     f"SELECT answer_id, item_id, item_sha, answer_sha, value FROM reviews"
@@ -1131,6 +1163,8 @@ class Store:
             plan_by_case: dict[str, tuple[dict, str, bool]] = {}
             for cid in {c.get("case_id") for c in cands if c.get("case_id")}:
                 plan_by_case[cid] = self.scoring_plan(cid)
+            items_by_spec = {key: [Item(kind, iid, None, None, {}) for iid, kind in spec_items(spec)]
+                             for key, spec in specs.items()}
             for a_id, items_ in by_answer.items():
                 first = items_[0]
                 forced = first["mode"] == "forced"
@@ -1151,7 +1185,7 @@ class Store:
                             val = rv["value"]      # 最后一条有效改判
                     if val is not None:
                         decided[v["item_id"]] = val
-                items_objs = [Item(kind, iid, None, None, {}) for iid, kind in spec_items(spec)]
+                items_objs = items_by_spec.get((first["qkey"], fp), [])
                 live = live_items(items_objs, decided, plan, forced=forced, veto_mode=veto_mode,
                                   answerable=spec.get("answerable", True) is not False)
                 for c in items_:
@@ -1170,10 +1204,11 @@ class Store:
         operator 非空时只看该算子的条目（判定质量页分歧链接）。返回 (mismatch 列表, rule_agree, rule_total)。"""
         sql = """SELECT v.answer_id, v.item_id, v.kind, v.value AS machine_value, v.source AS machine_source,
                  v.operator, q.uid, r.value AS review_value, r.review_id
-                 FROM verdicts v
-                 JOIN answers a ON a.answer_id = v.answer_id
-                 JOIN questions q ON q.qkey = a.qkey AND q.current_standard_fp = v.standard_fp
-                 JOIN reviews r ON r.answer_id = v.answer_id AND r.item_id = v.item_id
+                 FROM reviews r
+                 CROSS JOIN answers a ON a.answer_id = r.answer_id
+                 CROSS JOIN questions q ON q.qkey = a.qkey
+                 CROSS JOIN verdicts v ON v.standard_fp = q.current_standard_fp
+                    AND r.answer_id = v.answer_id AND r.item_id = v.item_id
                     AND r.answer_sha = v.answer_sha AND r.item_sha = v.item_sha
                  WHERE v.chain_sha = ?"""
         args: tuple = (chain_sha,)
@@ -1383,7 +1418,10 @@ class Store:
              AND c.standard_fp = q.current_standard_fp
              AND c.scoring_fp = q.current_scoring_fp
         ORDER BY a.answer_id"""
-        rows = [dict(r) for r in self.conn.execute(sql, (chain_sha, rules_sha))]
+        # 宽表逐行 dict(sqlite3.Row) 会为每个列名线性查找。列顺序在同一游标中固定。
+        cursor = self.conn.execute(sql, (chain_sha, rules_sha))
+        columns = tuple(col[0] for col in cursor.description)
+        rows = [dict(zip(columns, row)) for row in cursor]
         if snapshot:                       # 按快照逐题解析标准（§1.1）并过滤不在快照内的题
             std_of = {r["qkey"]: r["standard_fp"] for r in self.conn.execute(
                 "SELECT qkey, standard_fp FROM spec_versions WHERE evalset_version=?", (snapshot,))}
@@ -1453,11 +1491,23 @@ class Store:
         undecided=结论待定（区间跨及格线/前提未判，含判定异常）；unjudged=结论已定仍有未判；
         spot=模型判过且无人工（按比例抽样）；mismatch=人工≠机器；failed=会话失败。
         first_input=False 供复核页取上/下一段：免解析全部 record（大库性能）。"""
-        rows = self.answer_view_rows(chain_sha, rules_sha)
+        # 只读取队列实际使用的列，避免复制全部会话的配置、摘要及计分明细。
+        sql = """SELECT a.answer_id,a.run_id,a.mode,a.trial,a.qkey,a.run_status,a.models_json,
+                        a.profile_id,q.uid,q.case_id,q.dim,c.status AS c_status,c.reason AS c_reason,
+                        c.score AS c_score,c.score_min AS c_score_min,c.score_max AS c_score_max
+                 FROM answers a JOIN questions q ON a.qkey=q.qkey
+                 LEFT JOIN conclusions c ON c.answer_id=a.answer_id AND c.chain_sha=?
+                     AND c.rules_sha=? AND c.standard_fp=q.current_standard_fp
+                     AND c.scoring_fp=q.current_scoring_fp WHERE 1=1"""
+        params = [chain_sha, rules_sha]
         if run_id:
-            rows = [r for r in rows if r["run_id"] == run_id]
+            sql += " AND a.run_id=?"
+            params.append(run_id)
         if dim:
-            rows = [r for r in rows if (r["dim"] or "") == dim]
+            sql += " AND q.dim=?"
+            params.append(dim)
+        labels = self.run_labels()
+        rows = self.conn.execute(sql,params)
         pend_items, _ = self.undecided_items(chain_sha, run_id=run_id, page=0, size=10 ** 9,
                                              veto_mode=rules.score.veto_mode)
         pend_by_answer: dict[str, list[dict]] = defaultdict(list)
@@ -1478,11 +1528,11 @@ class Store:
             c = {
                 "answer_id": aid, "uid": r["uid"], "case_id": r["case_id"], "qkey": r["qkey"],
                 "run_id": r["run_id"], "mode": r["mode"], "trial": r["trial"], "dim": r["dim"] or "?",
-                "profile": r["profile_id"] or "?", "models": json.loads(r["models_json"] or "[]"),
+                "profile": r["profile_id"] or "?", "models": r["models_json"] or "[]",
                 "status": r["c_status"], "reason": r["c_reason"] or "",
                 "score": r["c_score"], "score_min": r["c_score_min"], "score_max": r["c_score_max"],
                 "run_status": r["run_status"], "pending": len(pend), "pending_kinds": dict(kinds),
-                "run_label": r.get("run_label") or r["run_id"],
+                "run_label": labels.get(r["run_id"]) or r["run_id"],
             }
             lo, hi = c["score_min"], c["score_max"] if c["score_max"] is not None else c["score"]
             if lo is None and hi is None:
@@ -1516,6 +1566,7 @@ class Store:
             c = dict(c)
             c.pop("_undecided", None), c.pop("_unjudged", None), c.pop("_spot", None)
             c.pop("_mismatch", None), c.pop("_failed", None)
+            c["models"] = json.loads(c["models"])
             if first_input:
                 record = json.loads((self.answer(c["answer_id"]) or {}).get("record_json") or "{}")
                 # runner 写 source='prefill'（episode-runner.ts）；'preset' 为旧拼写，兼容

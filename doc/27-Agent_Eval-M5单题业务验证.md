@@ -2,7 +2,7 @@
 
 Agent_Eval V2　｜　ec-0401 首次试跑记录　｜　[用例来历](24-Agent_Eval-场景驱动的用例设计.md) · [M3 隔离执行](25-Agent_Eval-M3隔离执行与证据.md) · [M4 配对分析](26-Agent_Eval-M4配对分析与复核.md)
 
-**隔离预检通过，模型访问受阻。** 计划 1 对，有效 0 对，B−A 不可计算。B 首轮未取得回答，A 尚未启动。本文保留首次试跑的状态，后续结果另行记录。
+**隔离预检通过，模型访问受阻。** 计划 1 对，有效 0 对，B−A 不可计算。B 首轮未取得回答，A 尚未启动。本文保留首次试跑的状态，[查看 DeepSeek 复验结果（1/1 对）](28-Agent_Eval-M5单题复验与认证.md)。
 
 ## 1. 要验证的业务问题
 
@@ -69,6 +69,6 @@ python -B doc/27-pilot/report.py
 python -B doc/27-pilot/verify.py
 ```
 
-[单对诊断](27-pilot/pilot.py) · [Runner 桥接](27-pilot/episode.mjs) · [Skill 加载检查](27-pilot/provider.mjs) · [只读回查](27-pilot/report.py) · [15 项检查](27-pilot/verify.py)
+[单对诊断](27-pilot/pilot.py) · [Runner 桥接](27-pilot/episode.mjs) · [Skill 加载检查](27-pilot/provider.mjs) · [只读回查](27-pilot/report.py) · [检查脚本](27-pilot/verify.py)
 
 恢复后需要核对两组对话、模型、工具清单、会话隔离和第二轮回答，再对 X1 逐项给出 C1 与 C2 及理由。无回答、未决或条件漂移均不计算配对差。

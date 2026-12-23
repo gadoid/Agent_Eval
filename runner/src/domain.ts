@@ -193,6 +193,9 @@ export interface TurnRecord {
 export interface EpisodeRecord {
   schema: number
   run_id: string
+  /** 实验结果行与 run.json 双向核对，防止丢失清单后误当普通回归导入。 */
+  experiment_attempt_id?: string
+  synthetic?: boolean
   episode_id: string
   uid: string
   case_id: string
@@ -244,9 +247,22 @@ export interface SkippedRow {
   reason: string
 }
 
+/** 一次尝试对应一个独立 run，原有 uid、trial 和 episode_id 不变。 */
+export interface ExperimentAttempt {
+  plan_id: string
+  registration_id: string
+  pair_id: string
+  group: string
+  sample_id: string
+  attempt: number
+  attempt_id: string
+}
+
 export interface RunManifest {
   schema: number
   run_id: string
+  experiment?: ExperimentAttempt
+  synthetic?: boolean
   /** 执行记录标题（--title 命名改造）：纯展示层元数据，run_id 始终是机器身份 */
   title?: string | null
   started_at: string
