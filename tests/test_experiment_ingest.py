@@ -28,6 +28,20 @@ def target(tmp_path, monkeypatch):
     return root/digest("plan")/"scores.sqlite"
 
 
+@pytest.mark.parametrize("state", ["pending", "rejected", "accepted"])
+def test_experiment_validation_before_ingest(target,state):
+    run,row = attempt()
+    run.update(finished_at=None,experiment_validation=dict(status=state))
+    with pytest.raises(StoreError,match="运行校验"):
+        cli.check_run_target([row],run,target)
+    run["finished_at"]="done"
+    if state=="accepted":
+        cli.check_run_target([row],run,target)
+    else:
+        with pytest.raises(StoreError,match="运行校验"):
+            cli.check_run_target([row],run,target)
+
+
 def test_experiment_attempts_are_distinct_and_immutable(target):
     with closing(Store(target)) as store:
         for group,n in [("control",1),("candidate",1),("candidate",2)]:
@@ -85,9 +99,13 @@ def test_default_db_not_opened(target,monkeypatch):
         cli.check_run_target([mk_record()],None,target)
 
 
-def test_synthetic_results_require_separate_target(target):
+@pytest.mark.parametrize("name",["fake-dsh","fake-dsh-per-turn"])
+def test_synthetic_results_require_separate_target(target,name):
     run, row = attempt()
-    run.update(synthetic=True, agent={"name":"fake-dsh"})
+    run.update(agent={"name":name})
+    with pytest.raises(StoreError,match="模拟标记"):
+        cli.check_run_target([row],run,target)
+    run.update(synthetic=True)
     with pytest.raises(StoreError,match="模拟标记"):
         cli.check_run_target([row],run,target)
     row["synthetic"] = True

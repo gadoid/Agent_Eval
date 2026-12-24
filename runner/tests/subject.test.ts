@@ -77,6 +77,8 @@ describe('cordisIdentity（doc/18 §2.1）', () => {
     expect(c!.reasoning_effort).toBe('high')
     expect(c!.model_provider).toBe('deepseek-account')
     expect(c!.persona_from).toBe('cordis')
+    expect(c!.configured_plugin_ids).toEqual(['agent-default-model', 'persona', 'tool-ask-user'])
+    expect(JSON.stringify(c)).not.toContain('你好')
     expect(c!.persona_sha).toBe(sha256(canonicalJson({ persona: { suffix: 'hello', prefix: '你好' } })))
     expect(c!.plugins_sha).toBe(sha256(canonicalJson({
       entries: [{ id: 'tool-ask-user', name: '@deepseek-ai/dsh-tool-ask-user',
@@ -104,6 +106,7 @@ describe('cordisIdentity（doc/18 §2.1）', () => {
       'cordis.patch.yml': '- id: persona\n  config: { prefix: 新 }\n',
       'package.json': pkg([]) }))
     expect(over!.persona_sha).toBe(sha256(canonicalJson({ persona: { prefix: '新' } })))
+    expect(over!.configured_plugin_ids).toEqual(['persona'])
     const none = await cordisIdentity(await setup({ 'readme.md': 'x' }))
     expect(none).toBeNull()
   })

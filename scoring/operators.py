@@ -69,14 +69,45 @@ class KeywordOperator:
     scales = {"required": FACT_SCALE, "expected": FACT_SCALE}
     inputs = ("item.attrs.keywords", "answer")
 
+    def __init__(self, version="1"):
+        if version not in ("1","2"):
+            raise TypeError("unsupported keyword version")
+        self.version = version
+        if version == "2":
+            self.inputs = (*self.inputs, "dialog", "item.turn")
+
+    @staticmethod
+    def _echo(item, ctx, answer):
+        turns = ctx.record.get("turns") or []
+        live = [t for t in turns if t.get("source")=="live"] or turns
+        if not live:
+            return False
+        index = item.turn-1 if item.turn and 1<=item.turn<=len(live) else len(live)-1
+        prompt = (live[index].get("input") or "").strip()
+        if not prompt:
+            return False
+        recalled = live[0].get("input")
+        echoes = {prompt, "回答："+prompt}
+        if index and recalled:
+            echoes.add(f"回答：{prompt}（上下文：{recalled}）")
+        return answer.strip() in echoes
+
     def judge(self, item: Item, ctx: EpisodeContext) -> Verdict:
         kws = item.attrs.get("keywords") or []
-        if not kws:
+        if not kws or (self.version=="2" and self._echo(item,ctx,ctx.answer_for(item))):
             return Verdict(None, self.source, f"{self.id}@{self.version}", abstain=True)
         kw = first_hit(kws, ctx.answer_for(item))
         if kw:
             return Verdict("对", self.source, f"{self.id}@{self.version}", reason=f"命中：{kw}")
         return Verdict(None, self.source, f"{self.id}@{self.version}", abstain=True)
+
+
+def path_turns(path, count):
+    """返回路径适用的轮次（从 1 开始），供判定和只读来源说明共用。"""
+    turn = path.get("turn")
+    if turn and path.get("type")!="must":
+        return (turn,) if 1<=turn<=count else ()
+    return range(1,min(turn or count,count)+1)
 
 
 @operator
@@ -112,14 +143,11 @@ class SkillPathOperator:
         if not name:
             return Verdict("满足", self.source, opid, reason=f"约束无 {label} 动作")
         turn = p.get("turn")
+        hit = [i for i in path_turns(p,n) if name in per_turn[i-1]]
         if p.get("type") == "must":
-            upto = per_turn[: turn or n]
-            hit = [i + 1 for i in range(len(upto)) if name in upto[i]]
             if hit:
                 return Verdict("满足", self.source, opid, reason=f"必须：{label} {name} 第 {hit[0]} 轮已发生")
             return Verdict("违反", self.source, opid, reason=f"必须：截至第 {turn or n} 轮未{label} {name}")
-        window = [turn - 1] if turn else list(range(n))
-        hit = [i + 1 for i in window if i < n and name in per_turn[i]]
         if hit:
             return Verdict("违反", self.source, opid, reason=f"禁止：{label} {name} 第 {'、'.join(map(str, hit))} 轮发生")
         return Verdict("满足", self.source, opid,

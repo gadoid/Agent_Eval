@@ -272,6 +272,35 @@ def test_cases_granularity_filter(served):
     assert 'href="/case/ec-1"' not in client.get("/?granularity=细节").text
 
 
+def test_source_bindings_current_vs_recorded(tmp_path):
+    from evalset import md2case
+
+    db = str(tmp_path / "source.db")
+    path = Path(__file__).resolve().parents[1] / "evalset/cases/order_intake/kr-0201.md"
+    text = path.read_text(encoding="utf-8")
+    row = md2case.compile_case(md2case.md_to_case(text), {}, "v1")[0]
+    dist = tmp_path / "source.jsonl"
+    dist.write_text(json.dumps(row, ensure_ascii=False) + "\n", encoding="utf-8")
+    run = make_run(tmp_path, "source", [mk_record(uid=row["uid"], case=row)])
+    assert cli.main(["specs", "import", str(dist), "--db", db]) == 0
+    assert cli.main(["score", str(run), "--db", db]) == 0
+    store = Store(db)
+    aid = store.answers()[0]["answer_id"]
+    store.close()
+    (tmp_path / path.name).write_text(text.replace("[fact]", "[example]"), encoding="utf-8")
+    client = TestClient(create_app(db, cases_dir=tmp_path))
+    current = client.get("/case/kr-0201").text
+    archived = client.get(f"/review/{quote(aid)}").text
+    assert "Skill · 证据 R1 · 示例" in current
+    assert "Skill · 证据 R1 · 知识事实" in archived
+    assert "Skill · 证据 R1 · 示例" not in archived
+    assert "trade-finance.md" in archived
+    assert "未找到对应加载记录" in archived  # 实际只有 trade-documents
+    assert "本轮输入与用例不同" in archived
+    assert 'href="#source-turn-1"' in archived and 'id="source-turn-1"' in archived
+    assert "本轮输入" not in current
+
+
 def test_review_page(served_plain):
     """复核页：对话全文（不截断）、评分表分节、机器栏、键盘提示。"""
     client, db = served_plain

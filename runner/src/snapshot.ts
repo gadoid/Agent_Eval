@@ -28,6 +28,8 @@ interface CordisEntry { id: string; name?: unknown; config?: unknown }
 
 /** snapshot 的 cordis 段：persona_sha / plugins_sha 与有效模型（覆盖值优先在 subjectOf 里取） */
 export interface CordisIdentity {
+  /** 本地配置中显式列出的插件 ID，仅供复核。无法据此判断插件是否执行。 */
+  configured_plugin_ids?: string[]
   persona_sha: string | null
   plugins_sha: string | null
   model: string | null
@@ -109,6 +111,7 @@ export async function cordisIdentity(profile: Profile): Promise<CordisIdentity |
   const cfg = (adm?.config ?? {}) as Record<string, unknown>
   const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
   return {
+    configured_plugin_ids: entries.map((entry) => entry.id),
     persona_sha: personaFound ? sha256(canonicalJson(personaPayload)) : null,
     plugins_sha: sha256(canonicalJson(pluginsPayload)),
     model: str(cfg.model),

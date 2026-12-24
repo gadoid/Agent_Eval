@@ -6,6 +6,67 @@ from scoring.rules import EpisodeVerdict
 from scoring.views import ability_view, question_stats
 
 
+def test_source_observations_distinguish_configuration_and_turns():
+    case = {"turns": ["q1", {"content": "q2"}],
+            "path": [{"turn": 2, "action": {"kind": "call_tool", "tool": "lookup"}}],
+            "source_bindings": [
+                {"component": "prompt", "ref": "turn:1"},
+                {"component": "tool", "ref": "path#1"},
+                {"component": "tool", "ref": "turn:1", "name": "lookup"},
+                {"component": "model", "ref": "case", "name": "m1"},
+                {"component": "plugin", "ref": "case", "name": "search"},
+                {"component": "harness", "ref": "case", "name": "dsh-cli"},
+                {"component": "memory", "ref": "case", "name": "search"}]}
+    record = {"case": case, "observed_tools": {"names": ["lookup"]}, "turns": [
+        {"index": 1, "input": "q1", "source": "prefill", "observations": None},
+        {"index": 2, "input": "q2", "source": "live", "observations": {
+            "tools": [{"name": "lookup", "args": "private"}, {"name": "lookup"}], "model": "m2"}}]}
+    manifest = {"agent": {"name": "dsh-cli", "version": "v1"},
+                "profile": {"content": {"model": "m1"}},
+                "snapshot": {"cordis": {"configured_plugin_ids": ["search"]}}}
+    rows = views.source_observations(record, manifest)
+    assert [r["events"] for r in rows] == [
+        [(1, "预置历史与用例一致")], [(2, "有 2 次调用记录")],
+        [(None, "会话工具清单中可见，指定范围内未见调用记录")],
+        [(2, "请求头模型不同，记录为 m2")], [(None, "配置中列出，是否执行未知")],
+        [(None, "适配器一致 · v1")], []]
+    assert "private" not in str(rows)
+    assert "events" not in case["source_bindings"][0]
+    # 会话工具清单与配置本身不能补齐逐轮观测。
+    record["turns"] = []
+    rows = views.source_observations(record, {"snapshot": {"cordis": {"plugins_sha": "search"}}})
+    assert all(not rows[i]["events"] for i in (0, 3, 4, 5, 6))
+    assert views.source_observations({}, manifest) == []
+
+
+def test_source_path_turns_match_scoring():
+    for kind in ("tool","skill"):
+        action = {"kind":"call_tool" if kind=="tool" else "load_skill",kind:"lookup"}
+        case = dict(turns=["one","two"],path=[dict(type=t,turn=2,action=action) for t in ("must","forbid")],
+                    source_bindings=[dict(component=kind,ref=ref,name="lookup") for ref in ("path#1","path#2","turn:2")])
+        obs = {kind+"s":[dict(name="lookup",ok=True)]}
+        first,second,exact = views.source_observations(dict(case=case,turns=[dict(observations=obs),{}]),{})
+        assert first["events"][0][0]==1 and not second["events"] and not exact["events"]
+
+
+def test_source_skill_observation_uses_exact_name_and_revision():
+    op = {"point": "回款", "option": "反转", "rev": 2}
+    case = {"injections": [dict(op, id="J1")],
+            "evidence": [{"id": "R1", "doc": {"skill": "ticket", "file": "ticket.md"}}],
+            "source_bindings": [{"component": "skill", "ref": "R1", "injection": "J1"}]}
+    record = {"case": case, "injections_applied": [dict(op, found=6)],
+              "injection_observed": {"J1": True}, "loaded_skills": ["ticket"],
+              "turns": [{"index": 1, "observations": {"skills": [{"name": "ticket-extra", "ok": True}]}}]}
+    row, = views.source_observations(record, {})
+    assert row["applied_count"] == 6 and not row["events"]
+    record["injections_applied"][0]["rev"] = 1
+    for i, ok in enumerate([False, True], 2):
+        record["turns"].append({"index": i, "observations": {"skills": [{"name": "ticket", "ok": ok}]}})
+    row, = views.source_observations(record, {})
+    assert row["applied_count"] is None
+    assert row["events"] == [(2, "有加载请求，成功未知"), (3, "加载成功")]
+
+
 def test_ability_view_counts_undecided_and_headline():
     policy = rules_from_dict({})
     mk = lambda st: EpisodeVerdict(uid="u", mode="natural", trial=1, dim="知识召回", status=st)

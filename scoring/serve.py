@@ -841,6 +841,13 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
         # 展示层元数据（title/source/owner）：旧 spec 行按指纹不可变、不带这些新键，
         # 从 md frontmatter 补（md 是唯一数据源；不改动判内容）
         _fm = _md_frontmatter(p) if (p := _case_md_path(case_id)) else {}
+        current_bindings = []
+        if _fm.get("source_bindings"):
+            m2c = _md2case()
+            try:
+                current_bindings = m2c.md_to_case(p.read_text(encoding="utf-8")).get("source_bindings", [])
+            except (OSError, m2c.CaseError):
+                pass  # 草稿尚未通过校验，不用它解释历史记录
         if _fm:
             spec = {**spec, **{k: spec.get(k) or _fm.get(k) for k in ("title", "source", "owner")}}
         history = [dict(r) for r in store.conn.execute(
@@ -959,6 +966,7 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
                                  "use": row["use"], "default_use": row["default_use"],
                                  "weight": row["weight"], "note": row["node_hint"]})
         return render(request, "case.html", case_id=case_id, members=members, seed=seed, spec=spec,
+                      current_bindings=current_bindings,
                       standard_fp=fp or "", history=history, convs=convs, axis=axis,
                       axis_values=axis_values,
                       tags=json.loads(seed["tags_json"] or "[]"),

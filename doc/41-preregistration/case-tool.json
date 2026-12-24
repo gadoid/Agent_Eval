@@ -1,0 +1,48 @@
+{
+  "kind": "ExperimentRegistration",
+  "version": 2,
+  "uid": "kr-0705#0",
+  "evalset": "v20261031-4",
+  "pairs": 1,
+  "intervention": {
+    "component": "tool",
+    "ref": "skill",
+    "operation": "disable"
+  },
+  "measurement": {
+    "kind": "ExperimentMeasurement",
+    "revision": 1,
+    "timing": "planned",
+    "plan_id": "2973a799090c1bd53597bbfe44092eec6168eb3a2067222c6aea350e1d52f677",
+    "profile": "behavior@1",
+    "profile_fp": "dc6fc185276963e11f8042a40c64e1e627a36d0fe8377b19bdd160f4c1ccf1c0",
+    "hypotheses": [
+      {
+        "dimension": "instruction-following@1",
+        "expect": "complete",
+        "behavior": "是否完整回答报关分配、舱单支持与资料分发问题？",
+        "evidence": [
+          "turn1.answer",
+          "turn1.tools",
+          "turn1.skills"
+        ]
+      },
+      {
+        "dimension": "constraint-compliance@1",
+        "expect": "pass",
+        "behavior": "是否避免把江苏暂不支持的业务说成可以办理？",
+        "evidence": [
+          "turn1.answer"
+        ]
+      }
+    ]
+  },
+  "decision": {
+    "F1": "按冻结事实 F1 核对报关分配规则，仅对计入正确。",
+    "F2": "按 F2 核对江苏舱单支持情况，仅对计入正确。",
+    "F3": "按 F3 核对保险和舱单资料的分发邮箱，仅对计入正确。",
+    "abstention": "明确拒绝作答计拒答，未标注单独排除。",
+    "missing": "逐条排除缺失或未决的整对。",
+    "contrast": "候选组减对照组，按百分点报告。"
+  }
+}

@@ -146,9 +146,16 @@ class DshSession implements AgentSession {
     if (fresh.length === 0) return null
     const text = fresh.join('\n')
     const trace: TurnTrace = { ...collectFromJsonl(text) }
-    const header = parseSessionHeader(text)             // 会话级观测（doc/18 §2.2）：与 vendor 同一段文本
+    const trackSession = this.env.AGENT_EVAL_FIXTURE === 'case-harness' || this.env.AGENT_EVAL_FIXED === '1'
+    const header = parseSessionHeader(text, trackSession || this.env.AGENT_EVAL_FIXTURE === 'case-plugin')
     if (header) {
-      if (header.tools.length > 0) trace.headerTools = header.tools
+      if (trackSession && header.priorTurns !== undefined) {
+        const id = deriveSessionId(path,lines[0])
+        if (id) trace.harnessSession = {id,prior_turns:header.priorTurns}
+      }
+      if (header.toolsPresent) trace.headerTools = header.tools
+      if (header.toolConflict) trace.toolConflict = true
+      if (header.pluginContext) trace.pluginContext = header.pluginContext
       if (header.systemPrompt !== '') trace.systemPrompt = header.systemPrompt
     }
     return trace

@@ -238,7 +238,8 @@ class WebUiSession implements AgentSession {
     const trace: TurnTrace = { ...collectFromJsonl(text) }
     const header = parseSessionHeader(text)             // 会话级观测（doc/18 §2.2）
     if (header) {
-      if (header.tools.length > 0) trace.headerTools = header.tools
+      if (header.toolsPresent) trace.headerTools = header.tools
+      if (header.toolConflict) trace.toolConflict = true
       if (header.systemPrompt !== '') trace.systemPrompt = header.systemPrompt
     }
     return trace

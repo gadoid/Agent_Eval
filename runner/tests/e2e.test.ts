@@ -121,6 +121,22 @@ describe('命令行端到端：md 用例 → evalset.jsonl → results.jsonl', (
     expect(out.text).toMatch(/跳过 mt-0003#0：执行器 dsh-cli 不支持预置历史/)
   })
 
+  it('来源随种子和变体留档，不进入发给被测对象的消息', async () => {
+    const out = join(tmp, 'sources')
+    expect(await main(['run', '--evalset', evalset, '--profile', profilePath, '--out', out,
+      '--modes', 'natural', '--trials', '1', '--only', 'kr-0201'], new Sink() as never, new Sink() as never)).toBe(0)
+    const lines = (await readFile(join(out, 'results.jsonl'), 'utf8')).trim().split('\n')
+    expect(lines).toHaveLength(3)
+    for (const line of lines) {
+      const row = JSON.parse(line) as EpisodeRecord
+      expect(row.case).toMatchObject({ source_bindings: [
+        { component: 'skill', ref: 'R1', information: ['fact'] },
+        { component: 'prompt', ref: 'turn:1', information: ['context'] },
+      ], turns: [{ content: row.turns[0]?.input }] })
+      expect(row.final_output).toBe('回答：' + row.turns[0]?.input)
+    }
+  })
+
   it('四种多轮写法都能跑通，结果按轮记录', async () => {
     const outDir = join(tmp, 'out')
     const err = new Sink()

@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AdapterCapabilities, EpisodeRecord, RunManifest, TurnOutcome } from '../lib/domain.js'
 import { runEvaluation } from '../lib/orchestrator.js'
@@ -190,6 +191,17 @@ describe('runEvaluation', () => {
 })
 
 describe('预登记尝试走正式编排器', () => {
+  it('预登记按原题轮数规划，拒绝预置历史', async () => {
+    const { loadEvalset, planRegistered } = await import('../lib/planner.js')
+    const item = (await loadEvalset(evalsetPath)).rows[0]
+    const caps = new FakeAdapter().capabilities
+    for (const turns of [['one'], ['one', 'two', 'three']]) {
+      const plan = planRegistered({ ...item, turns }, profile, caps, 1)
+      expect(plan.messages).toEqual(turns)
+    }
+    expect(() => planRegistered({ ...item, history: 'prefill' }, profile, caps, 1)).toThrow()
+  })
+
   async function fixture() {
     const {loadEvalset,planRegistered}=await import('../lib/planner.js')
     const {hashTree}=await import('../lib/snapshot.js')
@@ -214,6 +226,7 @@ describe('预登记尝试走正式编排器', () => {
     const [record]=await results()
     expect(run.experiment).toEqual(opts.registered.identity)
     expect(run.synthetic).toBe(true)
+    expect(run.experiment_validation).toEqual({status:'accepted'})
     expect(record.experiment_attempt_id).toBe('attempt')
     expect(record.episode_id).toBe('kr-2#0|natural|2')
     expect(record.run_id).toBe(run.run_id)
@@ -225,12 +238,183 @@ describe('预登记尝试走正式编排器', () => {
     expect(fake.sessions).toHaveLength(1)
   })
 
+  async function modelFixture(headers:string[][]) {
+    const {opts}=await fixture()
+    const fake=new FakeAdapter(undefined,(_,turn)=>({trace:{models:headers[turn-1],finalText:'答',
+      toolCalls:[],toolResults:[],toolErrors:[],steps:1,tokens,turnEnd:'completed'}}))
+    opts.adapter.open=fake.open.bind(fake)
+    return {fake,options:{...opts,profile:{...opts.profile,model:'B',reasoning_effort:'high'},
+      registered:{...opts.registered,expectedModel:'B'}}}
+  }
+
+  it('模型实验允许仅首轮有请求头，续跑拒绝观测或配置漂移',async()=>{
+    const {fake,options}=await modelFixture([['B'],[]])
+    await expect(runEvaluation({...options,profile:{...options.profile,model:'A'}})).rejects.toThrow()
+    expect(fake.sessions).toHaveLength(0)
+    await runEvaluation(options)
+    const resume={...options,resume:true}
+    expect((await runEvaluation(resume)).episodes.executed).toBe(0)
+    const run=await manifest()
+    await writeFile(join(options.outDir,'run.json'),JSON.stringify({...run,
+      profile:{...run.profile,content:{...run.profile.content,model:'A'}}}))
+    await expect(runEvaluation(resume)).rejects.toThrow(/禁止自动重发/)
+    await writeFile(join(options.outDir,'run.json'),JSON.stringify(run))
+    const [record]=await results()
+    record.turns[1].observations!.model='A'
+    await writeFile(join(options.outDir,'results.jsonl'),JSON.stringify(record)+'\n')
+    await expect(runEvaluation(resume)).rejects.toThrow(/禁止自动重发/)
+    expect(fake.sessions).toHaveLength(1)
+  })
+
+  it.each([{headers:[[],[]]},{headers:[['B','A'],[]]},{headers:[['B'],['A']]}])(
+    '模型观测缺失或冲突时停止，保留结果且禁止重发 $headers',async({headers})=>{
+      const {fake,options}=await modelFixture(headers)
+      await expect(runEvaluation(options)).rejects.toThrow(/模型观测/)
+      expect((await manifest()).experiment_validation).toMatchObject({status:'rejected',reason:expect.stringMatching(/模型观测/)})
+      expect(await results()).toHaveLength(1)
+      await expect(runEvaluation({...options,resume:true})).rejects.toThrow(/禁止自动重发/)
+      expect(fake.sessions).toHaveLength(1)
+    })
+
+  async function toolFixture(headers:({name:string}[]|undefined)[]) {
+    const {opts}=await fixture()
+    const {toolsFingerprint}=await import('../lib/probes/index.js')
+    const fake=new FakeAdapter(undefined,(_,turn)=>({trace:{models:['B'],finalText:'答',headerTools:headers[turn-1],
+      toolCalls:[],toolResults:[],toolErrors:[],steps:1,tokens,turnEnd:'completed'}}))
+    const dsh={...opts.profile.dsh,env:{AGENT_EVAL_FIXTURE:'case-tool',AGENT_EVAL_TOOLS:'[]'}}
+    opts.adapter.open=fake.open.bind(fake)
+    return {fake,options:{...opts,profile:{...opts.profile,dsh,model:'B',reasoning_effort:'high'},
+      registered:{...opts.registered,expectedModel:'B',expectedTools:toolsFingerprint([])}}}
+  }
+
+  it('显式空工具清单可复用，禁用后出现调用则拒绝复用',async()=>{
+    const {fake,options}=await toolFixture([[],undefined])
+    await runEvaluation(options)
+    const resume={...options,resume:true}
+    expect((await runEvaluation(resume)).episodes.executed).toBe(0)
+    const [record]=await results()
+    expect(record.observed_tools).toEqual(options.registered.expectedTools)
+    record.turns[1].observations!.tools.push({name:'skill',args:'{}'})
+    await writeFile(join(options.outDir,'results.jsonl'),JSON.stringify(record)+'\n')
+    await expect(runEvaluation(resume)).rejects.toThrow(/禁止自动重发/)
+    expect(fake.sessions).toHaveLength(1)
+  })
+
+  it.each([{headers:[undefined,undefined]},{headers:[[],[{name:'skill'}]]},{headers:[[{name:'extra'}],undefined]}])(
+    '缺失、跨轮变化或额外工具均不接受 $headers',async({headers})=>{
+      const {fake,options}=await toolFixture(headers)
+      await expect(runEvaluation(options)).rejects.toThrow(/工具清单/)
+      await expect(runEvaluation({...options,resume:true})).rejects.toThrow(/禁止自动重发/)
+      expect(fake.sessions).toHaveLength(1)
+    })
+
+  async function pluginFixture(recall=true) {
+    const {opts}=await fixture()
+    const {canonicalJson}=await import('../lib/snapshot.js')
+    const {sha256}=await import('../lib/profile.js')
+    const {toolsFingerprint}=await import('../lib/probes/index.js')
+    const entries=[{id:'memory-recall',name:'fake-memory-recall',config:{source:'first-user'}}]
+    const plugin={entries,plugins_sha:sha256(canonicalJson({entries,bundles:[]}))}
+    const home=join(dir,'home')
+    const conf=join(home,'profiles',opts.profile.dsh.profile)
+    await mkdir(conf,{recursive:true})
+    await writeFile(join(conf,'cordis.yml'),canonicalJson(entries))
+    const tools=[{name:'skill'}]
+    const fake=new FakeAdapter(undefined,(_,turn)=>({trace:{models:['B'],finalText:'答',headerTools:tools,
+      pluginContext:turn>1 && recall ? [{id:'memory-recall',sha256:sha256('first')}] : [],
+      toolCalls:[],toolResults:[],toolErrors:[],steps:1,tokens,turnEnd:'completed'}}))
+    const dsh={...opts.profile.dsh,home,env:{AGENT_EVAL_FIXTURE:'case-plugin',AGENT_EVAL_TOOLS:'["skill"]'}}
+    opts.adapter.open=fake.open.bind(fake)
+    return {fake,conf,options:{...opts,profile:{...opts.profile,dsh,model:'B',reasoning_effort:'high'},
+      registered:{...opts.registered,expectedModel:'B',expectedTools:toolsFingerprint(tools),expectedPlugin:plugin}}}
+  }
+
+  it('插件配置与逐轮上下文均通过才允许复用',async()=>{
+    const {fake,options}=await pluginFixture()
+    await runEvaluation(options)
+    const resume={...options,resume:true}
+    expect((await runEvaluation(resume)).episodes.executed).toBe(0)
+    const [record]=await results()
+    record.turns[1].observations!.plugin_context![0].sha256='other'
+    await writeFile(join(options.outDir,'results.jsonl'),JSON.stringify(record)+'\n')
+    await expect(runEvaluation(resume)).rejects.toThrow(/禁止自动重发/)
+    expect(fake.sessions).toHaveLength(1)
+  })
+
+  it('插件已配置但未带入上下文，阻止统计或重发',async()=>{
+    const {fake,options}=await pluginFixture(false)
+    await expect(runEvaluation(options)).rejects.toThrow(/插件上下文/)
+    await expect(runEvaluation({...options,resume:true})).rejects.toThrow(/禁止自动重发/)
+    expect(fake.sessions).toHaveLength(1)
+  })
+
+  it('额外的插件补丁在模拟会话前被拦截',async()=>{
+    const {fake,conf,options}=await pluginFixture()
+    await writeFile(join(conf,'cordis.patch.yml'),'[]')
+    await expect(runEvaluation(options)).rejects.toThrow(/隔离插件配置/)
+    expect(fake.sessions).toHaveLength(0)
+  })
+
+  it.each(['control','candidate'])('会话策略 %s 从独立日志核对历史、收据和续跑',async group=>{
+    const {opts}=await fixture()
+    const {DshAdapter}=await import('../lib/adapters/dsh-cli.js')
+    const {perTurnAdapter}=await import('../lib/registered.js')
+    const {toolsFingerprint}=await import('../lib/probes/index.js')
+    const {canonicalJson}=await import('../lib/snapshot.js')
+    const {sha256}=await import('../lib/profile.js')
+    const home=join(dir,'home')
+    const conf=join(home,'profiles',opts.profile.dsh.profile)
+    await mkdir(conf,{recursive:true})
+    await writeFile(join(conf,'cordis.yml'),'[]')
+    const env={AGENT_EVAL_FIXTURE:'case-harness',AGENT_EVAL_TOOLS:'["skill"]'}
+    const p={...opts.profile,model:'B',reasoning_effort:'high',dsh:{...opts.profile.dsh,home,env}}
+    const version='0.2.1-test'
+    const dsh=new DshAdapter(p,()=>({bin:process.execPath,version,
+      prefixArgs:[fileURLToPath(new URL('./fake-dsh.mjs',import.meta.url))]}))
+    const base={name:'fake-dsh',version,capabilities:dsh.capabilities,open:dsh.open.bind(dsh)}
+    const reset=group==='candidate'
+    const adapter=reset ? perTurnAdapter(base) : base
+    const registered={...opts.registered,identity:{...opts.registered.identity,group},expectedModel:'B',
+      expectedHarness:{name:reset?'fake-dsh-per-turn' as const:'fake-dsh' as const,version},
+      expectedPlugin:{entries:[],plugins_sha:sha256(canonicalJson({entries:[],bundles:[]}))},
+      expectedTools:toolsFingerprint([{name:'skill'}])}
+    const options={...opts,profile:p,registered,adapter}
+    await runEvaluation(options)
+    const [record]=await results()
+    const sessions=record.turns.map(t=>t.observations!.session!)
+    expect(sessions.map(s=>s.prior_turns)).toEqual(reset?[0,0]:[0,1])
+    expect(new Set(sessions.map(s=>s.id)).size).toBe(reset?2:1)
+    for(const [i,s] of sessions.entries()){
+      const root=reset?join(record.artifacts.run_dir,`turn-${i+1}`):record.artifacts.run_dir
+      const receipt=JSON.parse(await readFile(join(root,'session',s.id,'receipt.json'),'utf8'))
+      expect(receipt.id).toBe(s.id)
+      expect(receipt.users).toEqual(reset?[record.turns[i].input]:['first','second'])
+    }
+    expect((await runEvaluation({...options,resume:true})).episodes.executed).toBe(0)
+    sessions[1].prior_turns=reset?1:0
+    await writeFile(join(options.outDir,'results.jsonl'),JSON.stringify(record)+'\n')
+    await expect(runEvaluation({...options,resume:true})).rejects.toThrow(/禁止自动重发/)
+  })
+
   it('只有启动标记时不重派',async()=>{
     const {fake,opts}=await fixture()
     await mkdir(opts.outDir)
     await writeFile(join(opts.outDir,'attempt.started'),'attempt')
     await expect(runEvaluation({...opts,resume:true})).rejects.toThrow(/禁止自动重发/)
     expect(fake.sessions).toHaveLength(0)
+  })
+
+  it('第一轮完成后续接失败，保留现场且不重发第一轮',async()=>{
+    const {opts}=await fixture()
+    const fake=new FakeAdapter(undefined,(_,turn)=>turn===2?'throw':{})
+    opts.adapter.open=fake.open.bind(fake)
+    const run=await runEvaluation(opts)
+    expect(run.status_counts.error).toBe(1)
+    const [record]=await results()
+    expect(record.turns.map(t=>t.status)).toEqual(['ok','error'])
+    await expect(runEvaluation({...opts,resume:true})).rejects.toThrow(/禁止自动重发/)
+    expect(fake.sessions).toHaveLength(1)
+    expect(await results()).toEqual([record])
   })
 
   it('副本不匹配时阻止发送',async()=>{

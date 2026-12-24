@@ -5,6 +5,12 @@ from typing import NamedTuple
 
 from scoring.store import answer_id_of, experiment_attempt_id_of
 
+CASE_MODEL = "paired-case-model@1.0.0"
+CASE_TOOL = "paired-case-tool@1.0.0"
+CASE_PLUGIN = "paired-case-plugin@1.0.0"
+CASE_HARNESS = "paired-case-harness@1.0.0"
+RUNTIME_DESIGNS = (CASE_MODEL, CASE_TOOL, CASE_PLUGIN, CASE_HARNESS)
+
 
 def require(condition, message):
     if not condition:
@@ -38,7 +44,12 @@ def assemble(preview, *, design, uid, evalset, source_fp, trials, groups, retrie
     require(type(trials) is int and trials > 0 and len(preview["blocks"]) == trials, "trial count")
     require(len(groups) >= 2 and len({x.standard_fp for x in groups.values()}) == 1,
             "standard mismatch")
-    require(len({x.qkey for x in groups.values()}) == len(groups), "duplicate input")
+    questions = {x.qkey for x in groups.values()}
+    if design in RUNTIME_DESIGNS:
+        require(set(groups)=={"control","candidate"} and len(questions)==1
+                and len({x.intervention_fp for x in groups.values()})==2, "invalid runtime pair")
+    else:
+        require(len(questions) == len(groups), "duplicate input")
     plan_id = preview["plan_id"]
     retries = {} if retries is None else retries
     pairs, samples, runs, rows = set(), set(), set(), []

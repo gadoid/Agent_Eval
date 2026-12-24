@@ -120,6 +120,11 @@ export interface PlannedEpisode {
 }
 
 export interface RegisteredEpisode {
+  expectedSystemPrompt?: string
+  expectedHarness?: { name:'fake-dsh'|'fake-dsh-per-turn'; version:string }
+  expectedPlugin?: { entries: {id:string; name:string; config:{source:string}}[]; plugins_sha:string }
+  expectedTools?: { names: string[]; sha256: string }
+  expectedModel?: string
   episode: PlannedEpisode
   identity: ExperimentAttempt
   runId: string
@@ -134,7 +139,9 @@ export function planRegistered(row: EvalRow, profile: Profile, capabilities: Ada
     modes: ['natural'], trials: 1, anchors: [], skillsMode: profile.skills_mode, method,
   })
   const episode = plan.episodes[0]
-  if (plan.episodes.length !== 1 || episode.mode !== 'natural' || episode.messages.length !== 2) {
+  const turns = userTurnsOf(row)
+  if (plan.episodes.length !== 1 || episode.mode !== 'natural' || row.history === 'prefill' ||
+      !turns.length || episode.messages.length !== turns.length || episode.messages.some((t,i) => t !== turns[i])) {
     throw new ConfigError('实验与测法不匹配，或用例被跳过')
   }
   return { ...episode, trial }

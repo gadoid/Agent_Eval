@@ -11,7 +11,7 @@ import { loadEvalset, planEpisodes } from './planner.js'
 import type { PlanOptions, PlannedEpisode, RegisteredEpisode } from './planner.js'
 import type { AgentAdapter } from './ports.js'
 import { mirrorSessions } from './mirror.js'
-import { ConfigError } from './profile.js'
+import { ConfigError, sha256 } from './profile.js'
 import { canonicalJson, computeSnapshot, inventoryStale, loadInventory, subjectSection } from './snapshot.js'
 import { checkResumable, countStatuses, ResultStore } from './store.js'
 
@@ -37,6 +37,60 @@ export interface EvaluationOptions extends PlanOptions {
   onEpisodeDone?: (record: EpisodeRecord, done: number, total: number) => void
 }
 
+// request/header 可能只在首轮出现。至少观测一次，且所有观测均须与登记相符。
+function matchesModel(record: EpisodeRecord, expected: string): boolean {
+  const observed = record.turns.map(t => t.observations?.model).filter(m => m != null)
+  return observed.length > 0 && observed.every(m => m === expected) &&
+    !record.turns.some(t => t.observations?.conflicting_models?.length)
+}
+
+function matchesTools(record: EpisodeRecord, expected: NonNullable<RegisteredEpisode['expectedTools']>): boolean {
+  if (record.tool_conflict || canonicalJson(record.observed_tools) !== canonicalJson(expected)) return false
+  const skills = new Set<string>()
+  for (const { observations: o } of record.turns) {
+    if (!o || !Array.isArray(o.tools) || !Array.isArray(o.tool_errors) || !Array.isArray(o.skills) ||
+        o.tools.length !== o.skills.length || [...o.tools,...o.tool_errors].some(t => !expected.names.includes(t.name))) return false
+    for (const skill of o.skills) skills.add(skill.name)
+  }
+  return canonicalJson([...skills]) === canonicalJson(record.loaded_skills)
+}
+
+function matchesPlugin(record: EpisodeRecord, plugin: NonNullable<RegisteredEpisode['expectedPlugin']>): boolean {
+  const first = record.turns[0]?.input
+  if (!first || record.turns.length < 2) return false
+  const recall = plugin.entries.map(e => ({id:e.id,sha256:sha256(first)}))
+  return record.turns.every((t,i) =>
+    canonicalJson(t.observations?.plugin_context) === canonicalJson(i === 0 ? [] : recall))
+}
+
+function matchesSessions(record: EpisodeRecord, plan: RegisteredEpisode): boolean {
+  const reset = plan.expectedHarness?.name === 'fake-dsh-per-turn'
+  const ids = new Set<string>()
+  if (record.turns.length < (plan.expectedHarness ? 2 : 1) || !record.system_prompt_sha) return false
+  for (const [i,t] of record.turns.entries()) {
+    const session = t.observations?.session
+    if (!session?.id || session.prior_turns !== (reset ? 0 : i) ||
+        session.tools_sha !== plan.expectedTools?.sha256 || session.system_prompt_sha !== record.system_prompt_sha ||
+        t.observations?.model !== plan.expectedModel) return false
+    ids.add(session.id)
+  }
+  return ids.size === (reset ? record.turns.length : 1) &&
+    record.artifacts.session_id === record.turns.at(-1)?.observations?.session?.id
+}
+
+/** 完成和续跑共用同一份观测校验。执行成功不代表实验有效。 */
+function rejection(record: EpisodeRecord, plan: RegisteredEpisode): string | undefined {
+  if (record.status !== 'ok') return '执行未成功'
+  if (plan.expectedModel && !matchesModel(record,plan.expectedModel)) return '缺少模型观测或与登记不符'
+  if (record.tool_conflict || (plan.expectedTools && !matchesTools(record,plan.expectedTools))) return '工具清单或调用与登记不符'
+  if (plan.expectedPlugin && !matchesPlugin(record,plan.expectedPlugin)) return '插件上下文观测缺失或与登记不符'
+  if ((plan.expectedHarness || plan.expectedSystemPrompt) && !matchesSessions(record,plan)) return '会话或历史轮数与登记不符'
+  if (plan.expectedSystemPrompt && record.system_prompt_sha !== plan.expectedSystemPrompt) return '系统提示与登记不符'
+  if (record.skills_sha256 !== plan.source || record.turns.length !== plan.episode.messages.length ||
+      record.turns.some((t,i) => t.input !== plan.episode.messages[i] || t.status !== 'ok' || t.source !== 'live') ||
+      record.final_output !== record.turns.at(-1)?.output) return '实验输入或回答不一致'
+}
+
 /** 一次运行：快照与预演 → 规划 → 并发执行各段会话（isolated 时先物化）→ 落盘 → 运行清单 */
 export async function runEvaluation(options: EvaluationOptions): Promise<RunManifest> {
   // CLI 通道凭据/home 定向：默认 home(~/.dsh) 的 profile 可能被改动，评测固定指向有效 home
@@ -46,8 +100,15 @@ export async function runEvaluation(options: EvaluationOptions): Promise<RunMani
   const outDir = resolve(options.outDir)
   const { rows, sha256: evalsetSha } = await loadEvalset(options.evalsetPath)
   const { adapter, profile } = options
-  if (registered && (registered.evalsetSha !== evalsetSha || adapter.name !== 'fake-dsh' ||
-      profile.skills_mode !== 'isolated' || profile.dsh.auth || !options.diagnostic)) {
+  const harness = registered?.expectedHarness
+  const expectedName = harness && registered?.identity.group === 'candidate' ? 'fake-dsh-per-turn' : 'fake-dsh'
+  if (registered && (registered.evalsetSha !== evalsetSha || adapter.name !== expectedName ||
+      (registered.expectedSystemPrompt && (!registered.expectedTools || adapter.version !== '0.2.1-test' ||
+        canonicalJson(adapter.capabilities) !== canonicalJson({multiTurn:true,prefillHistory:false}))) ||
+      (harness && (harness.name !== expectedName || harness.version !== adapter.version ||
+        !registered.expectedModel || !registered.expectedTools || registered.expectedPlugin?.entries.length !== 0)) ||
+      profile.skills_mode !== 'isolated' || profile.dsh.auth || !options.diagnostic ||
+      (registered.expectedModel && registered.expectedModel !== profile.model))) {
     throw new ConfigError('预登记只允许隔离模拟，评测集必须与规划时一致')
   }
   const warnings: string[] = []
@@ -65,6 +126,16 @@ export async function runEvaluation(options: EvaluationOptions): Promise<RunMani
     name: adapter.name,
     version: adapter.version ?? null,
   })
+  const plugin = registered?.expectedPlugin
+  if (registered?.expectedSystemPrompt && !plugin && snapshot.eline_profile.files.length) {
+    throw new ConfigError('隔离目录中出现未登记的配置文件')
+  }
+  if (plugin && (snapshot.cordis?.plugins_sha !== plugin.plugins_sha ||
+      canonicalJson(snapshot.cordis.configured_plugin_ids) !== canonicalJson(plugin.entries.map(e=>e.id)) ||
+      canonicalJson(snapshot.eline_profile.files) !== canonicalJson(['cordis.yml']) ||
+      snapshot.eline_profile.sha256 !== sha256('# cordis.yml\n'+canonicalJson(plugin.entries)))) {
+    throw new ConfigError('隔离插件配置与冻结计划不符')
+  }
   // bundle 盲区提示（doc/18 §2.1）：配置侧取不到的字段按 null 落 subject，各自的兜底口径见方案
   if (!profile.model && snapshot.cordis && snapshot.cordis.model_from === 'bundle_or_missing') {
     warnings.push('agent-default-model 不在本地 cordis 三件套（来自 bundle 或缺失）：subject.model 为空，model 轴将回退观测值')
@@ -105,11 +176,19 @@ export async function runEvaluation(options: EvaluationOptions): Promise<RunMani
           canonicalJson(old.experiment) !== canonicalJson(registered.identity) ||
           old.profile.sha256 !== options.profileSha256 || old.evalset.sha256 !== evalsetSha ||
           previous.length !== 1 || record.run_id !== old.run_id || !record.synthetic ||
-          record.experiment_attempt_id !== marker || record.status !== 'ok' ||
+          record.experiment_attempt_id !== marker || rejection(record,registered) ||
+          ((registered.expectedSystemPrompt || old.experiment_validation) && old.experiment_validation?.status !== 'accepted') ||
+          old.agent.name !== adapter.name || old.agent.version !== (adapter.version ?? null) ||
+          canonicalJson(old.agent.capabilities) !== canonicalJson(adapter.capabilities) ||
+          canonicalJson(old.snapshot?.agent) !== canonicalJson(snapshot.agent) ||
+          canonicalJson(old.snapshot?.cordis) !== canonicalJson(snapshot.cordis) ||
+          canonicalJson(old.snapshot?.eline_profile) !== canonicalJson(snapshot.eline_profile) ||
+          old.snapshot?.skills_base !== snapshot.skills_base || old.snapshot?.skills_mode !== snapshot.skills_mode ||
+          sha256(JSON.stringify(old.profile.content)) !== snapshot.runner_profile ||
+          canonicalJson(old.subject) !== canonicalJson(subjectSection(profile,snapshot)) ||
+          (registered.expectedModel && canonicalJson(old.snapshot?.models_observed) !== canonicalJson([registered.expectedModel])) ||
           record.episode_id !== episodeId(registered.episode.row.uid, 'natural', registered.episode.trial) ||
-          record.turns.length !== registered.episode.messages.length ||
-          record.turns.some((t,i) => t.input !== registered.episode.messages[i] || t.status !== 'ok') ||
-          record.skills_sha256 !== registered.source || canonicalJson(record.case) !== canonicalJson(registered.episode.row)) {
+          canonicalJson(record.case) !== canonicalJson(registered.episode.row)) {
         throw new ConfigError('实验已启动、记录冲突或中断，禁止自动重发')
       }
       return { ...old, episodes: { planned: 1, resumed: 1, executed: 0 } }
@@ -145,7 +224,7 @@ export async function runEvaluation(options: EvaluationOptions): Promise<RunMani
     : { total_turns: totalTurns, est_tokens: null, est_hours: null }
 
   const manifest: RunManifest = {
-    ...(registered && { experiment: registered.identity, synthetic: true }),
+    ...(registered && { experiment: registered.identity, synthetic: true, experiment_validation:{status:'pending' as const} }),
     schema: RECORD_SCHEMA,
     run_id: runId,
     title: options.title?.trim() || previousManifest?.title || null,
@@ -227,8 +306,15 @@ export async function runEvaluation(options: EvaluationOptions): Promise<RunMani
     warnings.push(`tools_mismatch：本 run 各会话的工具清单不一致（${String(toolShas.size)} 种 sha），对比页按 tools 轴需注意`)
   }
   manifest.warnings = warnings
+  if (registered) {
+    const reason = all.length === 1 ? rejection(all[0]!,registered) : '实验记录数量不符'
+    manifest.experiment_validation = reason ? {status:'rejected',reason} : {status:'accepted'}
+  }
   manifest.finished_at = new Date().toISOString()
   await store.writeManifest(manifest)
+  if (manifest.experiment_validation?.status === 'rejected' && !failed) {
+    throw new ConfigError(manifest.experiment_validation.reason+'，已保留记录并停止派发')
+  }
   return manifest
 }
 

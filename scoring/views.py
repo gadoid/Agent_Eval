@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import math
 from collections import defaultdict
+from .operators import path_turns
 
 from .rules import DEFAULT_METHOD, EpisodeVerdict, Method, Rules
 
@@ -31,6 +32,87 @@ DERIVED_ATTR = {"subject": "model", "model": "subject",
 
 # 小样本阈值（doc/18 §8）：只影响展示标注，不进任何指纹
 SMALL_SAMPLE_N = 30
+
+
+def source_observations(record: dict, manifest: dict) -> list[dict]:
+    """逐项对照本次结果内嵌的声明和观测。只供复核，不查当前标准或磁盘上的用例。"""
+    case = record.get("case") or {}
+    bindings = case.get("source_bindings") or []
+    if not bindings:
+        return []
+    turns = {t.get("index") or i: t for i, t in enumerate(record.get("turns") or [], 1)}
+    evidence = {r.get("id"): r for r in case.get("evidence") or []}
+    paths = {f"path#{i}": p for i, p in enumerate(case.get("path") or [], 1)}
+    prompts = {f"turn:{i}": t.get("content") if isinstance(t, dict) else t
+               for i, t in enumerate(case.get("turns") or [], 1)}
+    snapshot = manifest.get("snapshot") or {}
+    tool_names = (record.get("observed_tools") or {}).get("names") or []
+    plugin_ids = (snapshot.get("cordis") or {}).get("configured_plugin_ids") or []
+    rows = []
+    for binding in bindings:
+        if not isinstance(binding, dict) or not isinstance(binding.get("ref"), str):
+            continue
+        ref, kind = binding["ref"], binding.get("component")
+        path = paths.get(ref) or {}
+        doc = evidence.get(ref) or {}
+        src = doc.get("doc") or {}
+        name = binding.get("name") or (path.get("action") or {}).get(kind) or src.get("skill")
+        scope = path.get("turn")
+        window = path_turns(path, max(turns,default=0))
+        if ref.startswith("turn:"):
+            if ref not in prompts:
+                rows.append({**binding, "events": []})
+                continue
+            scope = int(ref[5:])
+            window = (scope,)
+        location = " / ".join(x for x in (src.get("file"), doc.get("section")) if x)
+        events = []
+        for index, t in turns.items():
+            if index not in window:
+                continue
+            preset = t.get("source") in ("preset", "prefill")
+            if kind == "prompt" and ref in prompts:
+                if isinstance(t.get("input"), str):
+                    label = "预置历史" if preset else "本轮输入"
+                    match = "与用例一致" if t["input"] == prompts[ref] else "与用例不同"
+                    events.append((index, label + match))
+                continue
+            if preset or not name:
+                continue
+            obs = t.get("observations") or {}
+            if kind == "skill":
+                for skill in obs.get("skills") or []:
+                    if skill.get("name") == name:
+                        events.append((index, "加载成功" if skill.get("ok") is True else "有加载请求，成功未知"))
+            elif kind == "tool":
+                count = sum(tool.get("name") == name for tool in obs.get("tools") or [])
+                if count:
+                    events.append((index, f"有 {count} 次调用记录"))
+            elif kind == "model" and obs.get("model"):
+                model = obs["model"]
+                events.append((index, "请求头模型一致" if model == name else f"请求头模型不同，记录为 {model}"))
+
+        if kind == "tool" and not events and name in tool_names:
+            events.append((None, "会话工具清单中可见，指定范围内未见调用记录"))
+        if kind == "plugin" and name in plugin_ids:
+            events.append((None, "配置中列出，是否执行未知"))
+        if kind == "harness":
+            agent = manifest.get("agent") or snapshot.get("agent") or {}
+            if agent.get("name"):
+                label = "适配器一致" if agent["name"] == name else f"适配器不同，记录为 {agent['name']}"
+                events.append((None, label + (f" · {agent['version']}" if agent.get("version") else "")))
+
+        # 注入物化与加载分开。会话级 injection_observed 可能来自另一份 Skill，不能据此归因。
+        found = None
+        if binding.get("injection"):
+            op = next((j for j in case.get("injections") or [] if j.get("id") == binding["injection"]), None)
+            applied = next((a for a in record.get("injections_applied") or []
+                            if op and all(k in op and a.get(k) == op[k] for k in ("point", "option", "rev"))), None)
+            if applied:
+                found = applied.get("found")
+        rows.append({**binding, "target": name, "location": location, "scope": scope, "upto": path.get("type")=="must",
+                     "events": events, "applied_count": found})
+    return rows
 
 
 def follows(axis: str) -> set[str]:

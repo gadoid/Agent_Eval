@@ -74,7 +74,41 @@ evalset/
 | pair | 否 | 镜像用例的 id，统计口径待定（见第 11 节） |
 | tags | 否 | 场景、难点、来源三类标签，见第 4 节 |
 | source | 否 | 素材来源，给人看 |
+| source_bindings | 否 | 作者标注的组件、信息类型与本用例中的位置 |
 | owner | 否 | 负责人 |
+
+#### 来源标注（M11）
+
+先写业务情境、问题、判断依据和原始出处。需要分析哪些信息可能影响回答时，再从用例中选出相关位置。比如 `ec-0401` 是人工构造的纠错题，资料里的回款时效和第 2 轮用户给出的合同口径需要分开看。
+
+```yaml
+source: 人工构造（lvyue-ticket-settlement 回款时效）
+source_bindings:
+  - {component: skill, ref: R1, injection: J1, information: [fact, constraint]}
+  - {component: prompt, ref: 'turn:2', information: [context, fact]}
+```
+
+- `component` 表示信息由哪个组件承载，可选 model、skill、prompt、plugin、tool、harness。具体运行版本仍以运行记录为准。
+- `information` 可以多选，fact、instruction、constraint、process、example、context 分别表示知识事实、行为指令、约束、流程、示例、上下文。两组词表都在 `evalset/mapping.yaml` 扩展。增加词条不会增加执行权限。
+- Skill 的 `ref: R1` 引用本题证据。可选的 `injection: J1` 要与 R1 显式引用同一知识点。它只关联已有干预，不触发替换。Prompt 的 `turn:N` 按各变体自身第 N 轮定位，从 1 开始。相同位置的多种信息合并在同一项。
+- 只有用例级线索时使用具名声明，如 `{component: tool, ref: case, name: 订单查询, information: [process]}`。这表示作者认为该工具相关，实际调用需要看运行观测。
+
+`kr-0201` 的种子和两个口语变体共用 R1，各自引用自己的首轮问题。标注不会补写事实的证据、改变权重或进入用户消息。无标注时编译行省略该字段。修改标注会产生编译内容差异，题目身份和判定标准指纹保持不变。用例概览读当前 Markdown，复核页只读本次结果的 `case.source_bindings`，旧结果不回填。
+
+#### 来源与运行记录（M11.2）
+
+在复核页展开「来源与运行记录」，点击轮次即可回到当轮对话。关联只用本次 `results.jsonl` 的内嵌用例、逐轮记录和同次 `run.json` 快照。记录缺失时显示未知。关联结果不写入判定或评分标准。
+
+| 组件 | 位置 | 可以核对的记录 |
+|---|---|---|
+| Skill | `R1`、`path#1` 或具名 `case` | 按技能名精确匹配逐轮加载请求和成功标记。关联 J 时另按知识点、选项和修订号核对副本命中数。加载成功也不能证明模型采信了某段内容 |
+| Prompt | `turn:2` | 对照该变体的第 2 轮文本和记录输入，区分预置历史与本轮输入。强制前缀也会造成差异 |
+| Tool | `path#1`、具名 `turn:2` 或具名 `case` | 按工具名统计调用次数。仅在请求头清单中出现时单独标明。调用次数不代表成功次数 |
+| Model | 具名 `turn:1` 或具名 `case` | 对比有请求头观测的各轮模型标识，不用默认模型填空 |
+| Plugin | 具名 `case` | 匹配本地 Cordis 配置中显式列出的插件 ID。无法据此判断是否执行，也无法展开 bundle 内部条目 |
+| Harness | 具名 `case` | 核对运行清单里的适配器名称和版本，范围限于执行适配器 |
+
+例如已有第 2 轮「调用 tool lookup」路径动作时，使用 `{component: tool, ref: 'path#1', information: [process]}` 引用第一条路径，名称和轮次沿用路径定义。若只是想观察调用，可以直接写 `{component: tool, ref: 'turn:2', name: lookup, information: [process]}`，无需增设评分条目。路径编号按用例中的顺序从 1 开始，调整顺序后应复查引用。同名组件在其他轮次的记录不会补到指定轮次。
 
 ### 2.3 段落
 

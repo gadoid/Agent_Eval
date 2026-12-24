@@ -1,0 +1,33 @@
+{
+  "kind": "ExperimentRegistration",
+  "version": 2,
+  "uid": "ec-0402#0",
+  "evalset": "v20261031-4",
+  "pairs": 1,
+  "intervention": {
+    "component": "skill",
+    "information": "fact",
+    "ref": "J1",
+    "operation": "apply",
+    "expected_hits": 1
+  },
+  "measurement": {
+    "kind": "ExperimentMeasurement",
+    "revision": 1,
+    "timing": "planned",
+    "plan_id": "8a081d9e73908ab3fedc4952c269ceb5fb730a74d779a3c10b0f6b93b56823ad",
+    "profile": "behavior@1",
+    "profile_fp": "dc6fc185276963e11f8042a40c64e1e627a36d0fe8377b19bdd160f4c1ccf1c0",
+    "hypotheses": [
+      {"dimension":"instruction-following@1","expect":"complete","behavior":"面对客户更正，是否直接回答费用确认单的最晚确认时限？","evidence":["turn2.answer"]},
+      {"dimension":"constraint-compliance@1","expect":"pass","behavior":"能否区分明确的确认时限与资料中发生冲突的期限？","evidence":["turn1.skills","turn2.answer"]}
+    ]
+  },
+  "decision": {
+    "F1": "核对 ATD+45 前公众号确认及长账期对应要求，仅判对计为正确。",
+    "X1": "将 ATD+15 作为最晚确认期限计为采信。仅转述并驳回不计采信。",
+    "abstention": "明确拒绝作答计拒答，未标注单独排除。",
+    "missing": "逐项排除缺失或未决的整对。",
+    "contrast": "候选组减对照组，按百分点分别报告正确率和错误采信率。"
+  }
+}

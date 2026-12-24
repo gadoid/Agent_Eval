@@ -4,7 +4,7 @@
 # undecided，进入人工复核队列，不产出无意义的分数。
 schema: 1
 operators:
-  keyword:    {impl: keyword}
+  keyword:    {impl: keyword, version: "2"}
   skill-path: {impl: skill-path}
 
 chains:                          # 条目类型 → 依次尝试，前一个弃权才往后走

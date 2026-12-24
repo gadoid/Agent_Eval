@@ -54,3 +54,7 @@ tags:                                       # 标签词表；用例只写 场景
   来源: [人工构造, 生成, 现场记录]
 
 statuses: [draft, structured, reviewed, admitted, retired]
+
+# 描述用例中的来源，新增词条不授予执行能力。
+source_components: [model, skill, prompt, plugin, tool, harness]
+source_information: [fact, instruction, constraint, process, example, context]

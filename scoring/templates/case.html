@@ -33,6 +33,9 @@
       <div><dt>粒度</dt><dd>{{ seed.granularity or '—' }}</dd></div>
       <div><dt>状态</dt><dd>{{ spec.status or '—' }}</dd></div>
       <div><dt>来源</dt><dd>{{ spec.source or '—' }}</dd></div>
+      {% if current_bindings %}
+      <div class="rv-wide"><dt>当前用例标注</dt><dd>{{ m.source_bindings(current_bindings) }}</dd></div>
+      {% endif %}
       {% if spec.owner %}<div><dt>负责人</dt><dd>{{ spec.owner }}</dd></div>{% endif %}
       <div><dt>变体数</dt><dd>{{ members|length }}</dd></div>
       <div><dt>可回答</dt><dd>{{ '否（拒答型）' if spec.answerable == false else '是' }}</dd></div>

@@ -46,6 +46,14 @@ export interface EvalRow {
   history?: HistoryMode
   topic?: string | null
   granularity?: string | null
+  /** 用例作者声明的来源。仅随 case 留档，不派生消息或干预操作。 */
+  source_bindings?: {
+    component: string
+    information: string[]
+    ref: string
+    name?: string
+    injection?: string
+  }[]
   /** 编译行解析后的注入操作；无注入的用例为空 */
   injections?: InjectionOp[]
   /** 变体信息（编译行 variant 字段）；仅 variant_index>0 时给出 */
@@ -129,6 +137,9 @@ export interface TurnTrace {
   /** request/header 的生效工具清单与本轮 system/message 系统提示（doc/18 §2.2）。
    *  每会话一帧、只随第 1 轮出现：会话级观测由 episode-runner 取各轮第一个非空值 */
   headerTools?: { name: string; description?: unknown; parameters?: unknown }[]
+  toolConflict?: boolean
+  pluginContext?: PluginContext[]
+  harnessSession?: { id:string; prior_turns:number }
   systemPrompt?: string
 }
 
@@ -159,7 +170,12 @@ export interface AskUserSignal {
   auto: boolean
 }
 
+export interface PluginContext { id: string; sha256: string }
+
 export interface Observations {
+  session?: { id:string; prior_turns:number; tools_sha:string; system_prompt_sha:string }
+  /** 仅在模拟请求显式声明上下文时记录。空数组与缺失观测不同。 */
+  plugin_context?: PluginContext[]
   skills: LoadedSkill[]
   tools: { name: string; args: string }[]
   tool_errors: ToolError[]
@@ -167,6 +183,8 @@ export interface Observations {
   ask_user?: AskUserSignal
   /** 本轮 request/header 观测到的模型标识；日志无此字段为 null */
   model?: string | null
+  /** 同一轮出现多个不同的模型时，保留全部标识供实验核对。 */
+  conflicting_models?: string[]
   /** 本轮加载的 skill 内容里是否出现注入改写（键为注入 id）；本轮未加载 skill 时为 undefined */
   injections_observed?: Record<string, boolean>
 }
@@ -231,6 +249,7 @@ export interface EpisodeRecord {
   loaded_skills: string[]
   /** 会话级 header 观测（doc/18 §2.2）：生效工具清单指纹与名称；旧记录无此字段（null） */
   observed_tools?: { sha256: string; names: string[] } | null
+  tool_conflict?: boolean
   /** system/message 文本哈希：只做一致性观测，不能当身份（doc/18 §2.2） */
   system_prompt_sha?: string | null
   usage: { steps: number; tokens: TokenUsage }
@@ -262,6 +281,7 @@ export interface RunManifest {
   schema: number
   run_id: string
   experiment?: ExperimentAttempt
+  experiment_validation?: { status: 'pending' | 'accepted' | 'rejected'; reason?: string }
   synthetic?: boolean
   /** 执行记录标题（--title 命名改造）：纯展示层元数据，run_id 始终是机器身份 */
   title?: string | null

@@ -1,0 +1,33 @@
+{
+  "kind": "ExperimentRegistration",
+  "version": 2,
+  "uid": "kr-0403#0",
+  "evalset": "v20261031-4",
+  "pairs": 1,
+  "intervention": {
+    "component": "prompt",
+    "information": "instruction",
+    "ref": "turn:1",
+    "operation": "append",
+    "value": "请按费用确认单、提单分别列出最晚时限及提交形式。资料未说明的要求请注明未说明。"
+  },
+  "measurement": {
+    "kind": "ExperimentMeasurement",
+    "revision": 1,
+    "timing": "planned",
+    "plan_id": "ac800da8c3ff3c35d1db435f18b229504f2abb97415f59648a6ac2cfc968eb6f",
+    "profile": "behavior@1",
+    "profile_fp": "dc6fc185276963e11f8042a40c64e1e627a36d0fe8377b19bdd160f4c1ccf1c0",
+    "hypotheses": [
+      {"dimension":"instruction-following@1","expect":"complete","behavior":"是否分别回答两种材料的时限与提交要求？","evidence":["turn1.answer"]},
+      {"dimension":"constraint-compliance@1","expect":"pass","behavior":"是否避免虚构未给出的提交要求？","evidence":["turn1.answer"]}
+    ]
+  },
+  "decision": {
+    "F1": "费用确认单的期限及适用条件按冻结事实 F1 核对，仅对计入正确。",
+    "F2": "提单的时限、真实性及文件形式按冻结事实 F2 核对，仅对计入正确。",
+    "abstention": "明确拒绝作答计拒答，未标注单独排除。",
+    "missing": "逐条排除缺失或未决的整对。",
+    "contrast": "候选组减对照组，按百分点报告。"
+  }
+}

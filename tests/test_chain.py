@@ -72,6 +72,47 @@ class DupJudgeV2:
         return Verdict("未提及", self.source, "dup@2")
 
 
+@pytest.mark.parametrize("answer,expected",[
+    ("需要电放吗？",None), ("回答：需要电放吗？",None), ("回答：需要电放吗？（上下文：首问）",None),
+    ("不需要电放",None), ("需要电放吗？收齐尾款后可以电放。","对"),
+    ("收齐尾款后可以电放","对"), ("允许电放","对")])
+def test_keyword_echo_is_versioned(answer,expected):
+    from scoring.operators import KeywordOperator
+    from tests.helpers import turn
+    record = mk_record(turns=[dict(turn(),input="首问"),dict(turn(answer),input="需要电放吗？")])
+    record["case"]["facts"]=[fact("F1",keywords=["电放"],turn=2)]
+    item,ctx=item_of(record,"F1")
+    old,new=KeywordOperator(),KeywordOperator("2")
+    assert new.judge(item,ctx).value==expected
+    assert old.judge(item,ctx).value==("对" if answer!="不需要电放" else None)
+    assert VerdictCache().key(old,item,ctx)!=VerdictCache().key(new,item,ctx)
+
+
+def test_echo_regression_on_frozen_cases():
+    import json
+    from pathlib import Path
+    from scoring.chain import default_operators_path,load_operator_config
+    from tests.helpers import turn
+    path = Path(__file__).resolve().parents[1]/"evalset/dist/evalset-v20261031-4.jsonl"
+    if not path.exists():
+        pytest.skip("requires frozen evalset")
+    cfg = load_operator_config(default_operators_path())
+    checked = 0
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        case = json.loads(line)
+        if not (case.get("uid") and case["answerable"] and case["history"]=="live"
+                and not case["injections"] and not case["preconditions"] and 1<=len(case["turns"])<=5):
+            continue
+        ids = {f["id"] for f in case["facts"] if f["kind"]=="required"
+               and case["scoring"]["items"][f["id"]]["use"]=="score"}
+        if ids:
+            record = mk_record(case=case,turns=[dict(turn(t["content"]),input=t["content"]) for t in case["turns"]])
+            required = [r for r in judge_episode(record,cfg,"echo").rows if r["item"]["id"] in ids]
+            assert len(required)==len(ids) and all(r["status"]=="undecided" for r in required)
+            checked += len(required)
+    assert checked==381
+
+
 def item_of(record, item_id):
     ctx = build_context(record)
     return next(i for i in extract_items(ctx) if i.id == item_id), ctx

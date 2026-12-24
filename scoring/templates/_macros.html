@@ -58,3 +58,24 @@
   {% if page + 1 < pages %}<a class="rv-btn" href="{{ base }}page={{ page + 1 }}">下一页 →</a>{% endif %}
 </nav>
 {%- endmacro %}
+{% macro source_bindings(bindings) -%}
+  {% set labels = {'fact':'知识事实','instruction':'行为指令','constraint':'约束','process':'流程','example':'示例','context':'上下文'} %}
+  {% for b in bindings %}
+    <div>{{ b.component|capitalize }} · {% if b.ref == 'case' %}{{ b.name }}{% elif b.ref.startswith('turn:') %}第 {{ b.ref[5:] }} 轮{% if b.name %} · {{ b.name }}{% endif %}{% elif b.ref.startswith('path#') %}路径 {{ b.ref }}{% else %}证据 {{ b.ref }}{% endif %}{% if b.injection %} · 对应干预 {{ b.injection }}{% endif %} · {% for k in b.information or [] %}{{ labels.get(k, k) }}{% if not loop.last %}、{% endif %}{% endfor %}</div>
+    {% if b.events is defined %}
+      {% if b.target and not b.name %}
+        <div class="rv-meta">{{ b.target }}{% if b.location %} · {{ b.location }}{% endif %}{% if b.scope %} · {% if b.upto %}截至{% endif %}第 {{ b.scope }} 轮{% endif %}</div>
+      {% endif %}
+      <ul>
+      {% if b.injection %}
+        <li>副本中的干预{% if b.applied_count is number %}命中 {{ b.applied_count }} 处{% else %}缺少对应记录{% endif %}</li>
+      {% endif %}
+      {% for turn, detail in b.events %}
+        <li>{% if turn %}<a href="#source-turn-{{ turn }}">第 {{ turn }} 轮</a> · {% endif %}{{ detail }}</li>
+      {% else %}
+        <li>未找到对应{% if b.component == 'skill' %}加载{% endif %}记录，实际情况未知</li>
+      {% endfor %}
+      </ul>
+    {% endif %}
+  {% endfor %}
+{%- endmacro %}

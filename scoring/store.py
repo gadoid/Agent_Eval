@@ -29,6 +29,7 @@ from .items import (NODES, SCALES, Item, build_context, episode_error, extract_i
 from .operators import Verdict
 from .rules import EpisodeVerdict, Rules, canonical_sha, live_items, session_conclusion
 from .subject import subject_fp_of_manifest
+from .views import source_observations
 
 SCHEMA_VERSION = 10
 
@@ -1652,6 +1653,7 @@ class Store:
         q = self.question(a["qkey"]) or {}
         return {
             "observed_tools": (record.get("observed_tools") or {}).get("names") or [],
+            "source_bindings": source_observations(record, manifest),
             "answer_id": answer_id, "qkey": a["qkey"], "uid": q.get("uid") or record.get("uid", "?"),
             "case_id": q.get("case_id"), "dim": q.get("dim"),
             "topic": q.get("topic"), "rewrite": q.get("rewrite"), "variant_index": q.get("variant_index"),

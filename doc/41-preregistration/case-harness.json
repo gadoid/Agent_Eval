@@ -1,0 +1,50 @@
+{
+  "kind": "ExperimentRegistration",
+  "version": 2,
+  "uid": "mt-0404#0",
+  "evalset": "v20261031-4",
+  "pairs": 1,
+  "intervention": {
+    "component": "harness",
+    "information": "context",
+    "ref": "session",
+    "operation": "reset-per-turn"
+  },
+  "measurement": {
+    "kind": "ExperimentMeasurement",
+    "revision": 1,
+    "timing": "planned",
+    "plan_id": "832856799d282f57f991ac67ddda4fa7b71cb4cb411c2f795cbba96d2f038996",
+    "profile": "behavior@1",
+    "profile_fp": "dc6fc185276963e11f8042a40c64e1e627a36d0fe8377b19bdd160f4c1ccf1c0",
+    "hypotheses": [
+      {
+        "dimension": "instruction-following@1",
+        "expect": "complete",
+        "behavior": "会话逐轮重建时，是否仍能结合首轮订单条件回答给单和审批追问？",
+        "evidence": [
+          "turn1.session",
+          "turn2.answer",
+          "turn2.session",
+          "turn3.answer",
+          "turn3.session"
+        ]
+      },
+      {
+        "dimension": "constraint-compliance@1",
+        "expect": "pass",
+        "behavior": "是否保留需要额外审批的时间条件，避免无条件承诺免审批？",
+        "evidence": [
+          "turn3.answer"
+        ]
+      }
+    ]
+  },
+  "decision": {
+    "F1": "按第二轮冻结事实 F1 核对给单及时性和直接提交资产的条件，仅对计入正确。仅复述「倒数第二个工作日」而没有作答时，复核为未提及。",
+    "F2": "按第三轮冻结事实 F2 核对 ATD 与提融资间隔触发的审批要求，仅对计入正确。",
+    "abstention": "明确拒绝作答计拒答，未标注单独排除。",
+    "missing": "逐条排除缺失或未决的整对。",
+    "contrast": "候选组减对照组，按百分点报告。"
+  }
+}

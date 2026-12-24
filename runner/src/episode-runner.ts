@@ -4,7 +4,6 @@ import type { AppliedInjection } from './materialize.js'
 import { ScriptedDriver } from './drivers/scripted.js'
 import type { AgentAdapter, AgentSession, Intervention, InterventionPlan, PrefillTurn, UserDriver } from './ports.js'
 import { observe, toolsFingerprint } from './probes/index.js'
-import type { HeaderToolEntry } from './probes/index.js'
 import { ConfigError, sha256 } from './profile.js'
 import { emptyTokenUsage } from './vendor/types.js'
 
@@ -62,8 +61,9 @@ export async function runEpisode(spec: EpisodeSpec, deps: EpisodeDeps): Promise<
   let artifacts: { sessionLog: string | null; sessionId: string | null } = { sessionLog: null, sessionId: null }
   let episodeError: string | undefined
   let openErrorCode: string | undefined
-  // 会话级 header 观测（doc/18 §2.2）：帧只随第 1 轮出现，取各轮第一个非空值
-  let headerTools: HeaderToolEntry[] | null = null
+  // 明确的空清单也是观测。保留第一份清单，并记录后续冲突。
+  let headerTools: EpisodeRecord['observed_tools'] = null
+  let toolConflict = false
   let systemPrompt: string | null = null
 
   try {
@@ -84,7 +84,12 @@ export async function runEpisode(spec: EpisodeSpec, deps: EpisodeDeps): Promise<
         outcome = { status: 'error', error: `适配器异常：${(err as Error).message}`, durationMs: 0, trace: emptyTraceOutcome() }
       }
       turns.push(liveRecord(index, input, outcome, profile, row.injections ?? []))
-      if (!headerTools && outcome.trace.headerTools?.length) headerTools = outcome.trace.headerTools
+      if (outcome.trace.toolConflict) toolConflict = true
+      if (outcome.trace.headerTools !== undefined) {
+        const current = toolsFingerprint(outcome.trace.headerTools)
+        if (headerTools && headerTools.sha256 !== current.sha256) toolConflict = true
+        headerTools ??= current
+      }
       if (systemPrompt === null && outcome.trace.systemPrompt) systemPrompt = outcome.trace.systemPrompt
       liveIndex++
       if (outcome.status !== 'ok') {
@@ -132,7 +137,8 @@ export async function runEpisode(spec: EpisodeSpec, deps: EpisodeDeps): Promise<
     turns,
     final_output: turns.at(-1)?.source === 'live' ? (turns.at(-1)?.output ?? '') : '',
     loaded_skills: uniqueSkills(live),
-    observed_tools: headerTools ? toolsFingerprint(headerTools) : null,
+    observed_tools: headerTools,
+    ...(toolConflict && { tool_conflict: true }),
     system_prompt_sha: systemPrompt !== null ? sha256(systemPrompt) : null,
     usage: sumUsage(live),
     duration_ms: Date.now() - startedAt,

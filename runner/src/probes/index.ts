@@ -1,4 +1,4 @@
-import type { InjectionOp, LoadedSkill, Observations, Profile, TurnTrace } from '../domain.js'
+import type { InjectionOp, LoadedSkill, Observations, PluginContext, Profile, TurnTrace } from '../domain.js'
 import type { Probe } from '../ports.js'
 import { sha256 } from '../profile.js'
 import { canonicalJson } from '../snapshot.js'
@@ -129,6 +129,12 @@ export function observe(trace: TurnTrace, profile: Profile, injections: readonly
     usage: usageProbe.observe(trace, profile),
     ask_user: extractAskUser(trace.toolCalls, trace.toolResults),
     model: trace.models?.[0] ?? null,
+    ...(trace.harnessSession && trace.headerTools && trace.systemPrompt && {
+      session: {...trace.harnessSession,tools_sha:toolsFingerprint(trace.headerTools).sha256,
+        system_prompt_sha:sha256(trace.systemPrompt)},
+    }),
+    ...(trace.pluginContext && { plugin_context: trace.pluginContext }),
+    ...(trace.models && trace.models.length > 1 && { conflicting_models: trace.models }),
     injections_observed: extractInjectionsObserved(trace.toolCalls, trace.toolResults, profile.skill_tool, injections),
   }
 }
@@ -143,8 +149,15 @@ export interface HeaderToolEntry { name: string; description?: unknown; paramete
  * 传本轮 fresh 文本，返回 null 表示该段没有这些帧；会话级字段由 episode-runner
  * 取各轮第一个非空值。与 vendor 的 collectFromJsonl 吃同一段文本，vendor 零改动。
  */
-export function parseSessionHeader(text: string): { tools: HeaderToolEntry[]; systemPrompt: string } | null {
+export function parseSessionHeader(text: string, observePlugin = false): {
+  tools: HeaderToolEntry[]; toolsPresent: boolean; toolConflict: boolean; systemPrompt: string
+  pluginContext?: PluginContext[]
+  priorTurns?: number
+} | null {
+  let priorTurns: number | undefined
+  let pluginContext: PluginContext[] | undefined
   let tools: HeaderToolEntry[] | null = null
+  let toolConflict = false
   let systemPrompt: string | null = null
   for (const line of text.split(/\r?\n/)) {
     if (line.trim() === '') continue
@@ -155,20 +168,40 @@ export function parseSessionHeader(text: string): { tools: HeaderToolEntry[]; sy
       continue
     }
     if (frame.type === 'request/header') {
-      const t = (frame.data?.header as { tools?: unknown } | undefined)?.tools
+      const header = frame.data?.header as { tools?: unknown; evalPluginContext?: unknown; evalPriorTurns?: unknown } | undefined
+      if (observePlugin && header?.evalPriorTurns !== undefined) {
+        const count = header.evalPriorTurns
+        if (priorTurns !== undefined || typeof count !== 'number' || !Number.isInteger(count) || count < 0) {
+          throw new Error('模拟会话历史轮数重复或无效')
+        }
+        priorTurns = count
+      }
+      const t = header?.tools
+      const context = header?.evalPluginContext
+      if (observePlugin && context !== undefined) {
+        if (pluginContext || !Array.isArray(context) ||
+            !context.every(c => typeof c?.id === 'string' && typeof c.text === 'string')) {
+          throw new Error('模拟插件上下文重复或格式无效')
+        }
+        pluginContext = context.map(c => ({id:c.id,sha256:sha256(c.text)}))
+      }
       if (Array.isArray(t)) {
-        tools = t.filter(
+        const entries = t.filter(
           (x): x is HeaderToolEntry => !!x && typeof x === 'object' && typeof (x as HeaderToolEntry).name === 'string',
         )
-      }
+        if (entries.length !== t.length || (tools && toolsFingerprint(tools).sha256 !== toolsFingerprint(entries).sha256)) {
+          toolConflict = true
+        }
+        tools ??= entries
+      } else if (t !== undefined) toolConflict = true
     } else if (frame.type === 'system/message') {
       // 同 assistant/message：文本在 data.message（string / ContentBlock[] / {content}）
       const s = extractText((frame.data as { message?: unknown } | undefined)?.message)
       if (typeof s === 'string' && s !== '') systemPrompt = s
     }
   }
-  if (tools === null && systemPrompt === null) return null
-  return { tools: tools ?? [], systemPrompt: systemPrompt ?? '' }
+  if (tools === null && systemPrompt === null && !toolConflict && !pluginContext) return null
+  return { tools: tools ?? [], toolsPresent: tools !== null, toolConflict, systemPrompt: systemPrompt ?? '', pluginContext, priorTurns }
 }
 
 /** 工具清单指纹（doc/18 §2.2）：(name, description, parameters) 排序后规范化哈希；名称清单去重排序 */

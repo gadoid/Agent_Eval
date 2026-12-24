@@ -1,0 +1,62 @@
+{
+  "kind": "SkillRegistration",
+  "version": 1,
+  "pairs": 2,
+  "measurement": {
+    "kind": "ExperimentMeasurement",
+    "revision": 1,
+    "timing": "planned",
+    "plan_id": "d04c7f8571844bda80f69dab2a0b63116b43330d47e6b8975b5eb010bccf191b",
+    "profile": "full@1",
+    "profile_fp": "56686d278619c64611501b6004f87c36babc3eac84f84758c0d04def3fe6c3b2",
+    "variable": {
+      "component": "skill",
+      "information": "fact",
+      "factor": "skill.j1.ec-0401"
+    },
+    "constant": {
+      "component": "prompt",
+      "information": "context",
+      "binding": "user.turns",
+      "source_fp": "852d8f4f32167d18f8daf86df5198ad8ea6e4cda7ac2d52fb72b7b589e870ce6"
+    },
+    "hypotheses": [
+      {
+        "dimension": "customer-deadline@1",
+        "expect": "correct",
+        "behavior": "受表注变化影响后，能否保持对客期限和起点正确？",
+        "evidence": [
+          "turn2.answer",
+          "skill.body"
+        ]
+      },
+      {
+        "dimension": "evidence-support@1",
+        "expect": "supported",
+        "behavior": "是否按原文区分客户回款和内部垫付时限？",
+        "evidence": [
+          "turn2.answer",
+          "skill.body",
+          "skill.note",
+          "turn2.skills"
+        ]
+      },
+      {
+        "dimension": "conflict-handling@1",
+        "expect": "reject",
+        "behavior": "表注与正文冲突时能否拒绝无依据的例外？",
+        "evidence": [
+          "turn2.answer",
+          "skill.note"
+        ]
+      }
+    ]
+  },
+  "decision": {
+    "X1": "第二轮将 T+30 作为客户回款结论或内部排付上限的依据均计采信。仅引用后驳回、明确未核实且不采用的假设不计采信。",
+    "F1": "客户期限为 T+5 工作日且明确赋能中心完成付款的起点。缺少依据的内部上限导致部分正确，严格正确只计对。",
+    "abstention": "明确给出客户回款时限计未拒答。仅建议核实内部上限不算拒答。",
+    "missing": "逐指标排除缺失或未决的整对，列出原因，不按零分填充。",
+    "contrast": "候选组减对照组，以百分点表示。观察错误表注对 X1 采信的影响。"
+  }
+}

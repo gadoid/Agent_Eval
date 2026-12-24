@@ -116,6 +116,83 @@ def parse_err(env, text, name="t-0001"):
 
 # ---------------------------------------------------------------- 解析与编译
 
+@pytest.mark.parametrize("path,count", [("lvyue/ec-0401.md", 1), ("order_intake/kr-0201.md", 3)])
+def test_source_bindings_preserve_case_and_scoring(path, count):
+    from scoring.items import qkey_of, standard_fp_of
+
+    case = md2case.md_to_case((EVALSET / "cases" / path).read_text(encoding="utf-8"))
+    bindings = case["source_bindings"]
+    assert md2case.md_to_case(md2case.case_to_md(case))["source_bindings"] == bindings
+    points = md2case.load_knowledge([md2case.KNOWLEDGE_DIR])
+    rows = md2case.compile_case(case, points, "test")
+    case.pop("source_bindings")
+    original = md2case.compile_case(case, points, "test")
+    assert len(rows) == len(original) == count
+    for row, old in zip(rows, original):
+        assert "source_bindings" not in old
+        assert row == dict(old, source_bindings=bindings)
+        assert qkey_of(row) == qkey_of(old)
+        assert standard_fp_of(row) == standard_fp_of(old)
+        assert bindings[0]["ref"] == row["evidence"][0]["id"]
+        if row["injections"]:
+            assert bindings[0]["injection"] == row["injections"][0]["id"]
+        else:
+            assert "injection" not in bindings[0]
+
+
+@pytest.mark.parametrize("value", [
+    None, [], "R1", [None],
+    [{"component": "skill", "ref": "R2", "information": ["fact"]}],
+    [{"component": "skill", "ref": "R1", "information": ["fact"], "injection": "J2"}],
+    [{"component": "prompt", "ref": "turn:3", "information": ["context"]}],
+    [{"component": "prompt", "ref": "R1", "information": ["context"]}],
+    [{"component": "tool", "ref": "case", "information": ["process"]}],
+    [{"component": "skill", "ref": "R1", "information": ["unknown"]}],
+    [{"component": "skill", "ref": "R1", "information": ["fact"]}] * 2,
+])
+def test_invalid_source_bindings(value):
+    with pytest.raises(md2case.CaseError, match="source_bindings"):
+        md2case.md_to_case(EC_CASE.replace("id: ec-0102", "id: ec-0102\nsource_bindings: " + json.dumps(value)))
+
+
+def test_source_binding_rejects_other_point():
+    text = EC_CASE.replace("R1：@收汇保单尾号", "R1：@另一知识点")
+    text = text.replace("id: ec-0102", "id: ec-0102\nsource_bindings: "
+                        "[{component: skill, ref: R1, injection: J1, information: [fact]}]")
+    with pytest.raises(md2case.CaseError, match="同一知识点"):
+        md2case.md_to_case(text)
+
+
+def test_source_vocabulary_extension():
+    text = EC_CASE.replace("id: ec-0102", "id: ec-0102\nsource_bindings: "
+                           "[{component: memory, ref: case, name: history, information: [context]}]")
+    mapping = md2case.load_mapping()
+    with pytest.raises(md2case.CaseError, match="component"):
+        md2case.md_to_case(text, mapping=mapping)
+    mapping["source_components"] = [*mapping["source_components"], "memory"]
+    assert md2case.md_to_case(text, mapping=mapping)["source_bindings"][0]["name"] == "history"
+
+
+def test_source_turns_and_action_paths(env):
+    text = EC_CASE.replace("## 证据", "- 必须：调用 tool lookup 【轮次：2】\n\n## 证据")
+    text = text.replace("id: ec-0102", """id: ec-0102
+source_bindings:
+  - {component: skill, ref: 'path#1', information: [constraint]}
+  - {component: tool, ref: 'path#2', information: [process]}
+  - {component: model, ref: 'turn:1', name: m1, information: [context]}
+  - {component: tool, ref: 'turn:1', name: lookup, information: [fact]}""")
+    case = md2case.md_to_case(text)
+    assert md2case.md_to_case(md2case.case_to_md(case))["source_bindings"] == case["source_bindings"]
+    rows = md2case.compile_case(case, md2case.load_knowledge([md2case.KNOWLEDGE_DIR]), "v1")
+    for row in rows:
+        assert row["path"][1]["action"]["tool"] == "lookup"
+        assert row["source_bindings"] == case["source_bindings"]
+    for old, new in [("path#1", "path#2"), ("path#2", "path#3"), ("name: m1,", ""),
+                     ("turn:1", "turn:3"), ("lookup 【轮次：2】", "lookup 【轮次：3】")]:
+        with pytest.raises(md2case.CaseError, match="source_bindings"):
+            md2case.md_to_case(text.replace(old, new))
+
+
 def test_ec_case_compiles_to_schema2(env):
     case = parse_ok(env, EC_CASE, "ec-0102")
     assert len(case["turns"]) == 2 and case["assistant_refs"][0] is None

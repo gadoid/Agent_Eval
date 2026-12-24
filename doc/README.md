@@ -1,5 +1,27 @@
 # Agent_Eval 评测业务过程文档
 
+**M13 离线试用**　[试用步骤、结果状态、验收范围与已知边界](46-Agent_Eval-M13离线试用.md)。
+
+**M12 架构评审**　[固定条件、评分口径、多轮证据与下一轮验收建议](45-Agent_Eval-M12架构收敛评审.md)。
+
+**M12 六类组件离线验收**　[验收范围与结果](41-Agent_Eval-M9.9实验预登记与冻结.md#m12-六类组件离线验收) · [M12.7 Harness 会话策略](41-Agent_Eval-M9.9实验预登记与冻结.md#m127-harness-会话策略) · [逐轮新会话草案](41-preregistration/case-harness.json)。
+
+**M12.6 插件上下文实验**　[插件配置、逐轮观测与离线验收](41-Agent_Eval-M9.9实验预登记与冻结.md#m126-插件上下文实验) · [融资审批追问草案](41-preregistration/case-plugin.json)。
+
+**M12.5 工具可用性实验**　[配对条件与离线验收](41-Agent_Eval-M9.9实验预登记与冻结.md#m125-工具可用性实验) · [江苏报关与舱单草案](41-preregistration/case-tool.json)。
+
+**M12.4 同题切换模型**　[配对条件与离线验收](41-Agent_Eval-M9.9实验预登记与冻结.md#m124-同题切换模型) · [保后材料时效实验草案](41-preregistration/case-model.json)。
+
+**M12.3 跨用例 Skill 实验**　[来源关联与离线验收](41-Agent_Eval-M9.9实验预登记与冻结.md#m123-跨用例改写-skill) · [费用确认单纠错草案](41-preregistration/case-skill.json)。
+
+**M12.2 跨用例 Prompt 实验**　[适用范围与离线验收](41-Agent_Eval-M9.9实验预登记与冻结.md#m122-跨用例追加提示) · [保后材料时效实验草案](41-preregistration/case-prompt.json)。
+
+**M12.1 统一实验草案**　[Skill 与 Prompt 的变量、固定项及旧草案转换](41-Agent_Eval-M9.9实验预登记与冻结.md#m121-统一实验草案)。
+
+**M11 用例来源标注**　[组件、信息与干预位置](CASE-STRUCTURE.md#来源标注m11) · [M11.2 运行记录核对](CASE-STRUCTURE.md#来源与运行记录m112) · [保证金纠错](../evalset/cases/lvyue/ec-0401.md) · [融资单据](../evalset/cases/order_intake/kr-0201.md)。
+
+**M10 主线离线验收**　[两类干预、兼容性、评分隔离与验收范围](44-Agent_Eval-M10主线离线验收.md) · [Skill 变量草案](41-preregistration/skill.json)。
+
 **M10.3 主线配对评分**　[复核与回放](43-Agent_Eval-M10.3配对评分与复核.md) · [本机模拟报告](../archive/m103/audit.json)。
 
 **M1–M9.9 主线架构评审**　[风险实测、已有模块复用与 M10 验收范围](42-Agent_Eval-M1至M9.9主线架构评审.md)。

@@ -738,6 +738,7 @@ def md_to_case(text: str, path: str = "<input>", mapping: dict | None = None) ->
     check_frontmatter(case, mapping, errors, warns)
     check_required(case, mapping, errors)
     check_cross(case, mapping, errors, warns)
+    check_source_bindings(case, mapping, errors)
     check_scoring(case, errors, warns)
     check_warnings(case, warns)
     case["_warnings"] = warns          # 成功时提示挂在返回值上；失败时挂在 CaseError
@@ -809,6 +810,62 @@ def check_required(case, mapping, errors):
         errors.append(f"多轮对话为 2 到 5 轮，当前 {len(turns)} 轮")
     if dim in mapping.get("multi_turn_dims", []) and turns and len(turns) < 2:
         errors.append(f"维度「{dim}」至少需要 2 轮，请用「对话」或「对话记录」逐轮列出")
+
+
+def check_source_bindings(case, mapping, errors):
+    """只校验作者声明的关联。证据与干预按知识点对账，不从文本猜测。"""
+    if "source_bindings" not in case:
+        return
+    bindings = case["source_bindings"]
+    if not isinstance(bindings, list) or not bindings:
+        errors.append("source_bindings 应为非空列表")
+        return
+    evidence = {r["id"]: r.get("point") for r in case.get("evidence_ref") or []}
+    injections = {j["id"]: j["point"] for j in case.get("injections_ref") or []}
+    turns = {f"turn:{i}" for i, _ in enumerate(case.get("turns") or [], 1)}
+    paths = {f"path#{i}": p for i, p in enumerate(case.get("path") or [], 1)}
+    seen = set()
+    for i, b in enumerate(bindings, 1):
+        label = f"source_bindings 第 {i} 项"
+        if not isinstance(b, dict) or b.keys() - {"component", "information", "ref", "name", "injection"}:
+            errors.append(f"{label} 应为对象且只含约定字段")
+            continue
+        component, info, ref = b.get("component"), b.get("information"), b.get("ref")
+        if not isinstance(component, str) or component not in mapping.get("source_components", []):
+            errors.append(f"{label} component 不在词表中")
+            continue
+        if (not isinstance(info, list) or not info
+                or any(not isinstance(k, str) or k not in mapping.get("source_information", []) for k in info)
+                or len(set(info)) != len(info)):
+            errors.append(f"{label} information 应为词表内不重复的非空列表")
+        name = b.get("name", "")
+        if not isinstance(ref, str):
+            errors.append(f"{label} 缺少有效 ref")
+            continue
+        if ref == "case" or (ref in turns and component in ("model", "tool")):
+            if not isinstance(name, str) or not name.strip() or name != name.strip():
+                errors.append(f"{label} 需提供无首尾空白的 name")
+                continue
+        elif "name" in b:
+            errors.append(f"{label} 此位置不能另外指定 name")
+            continue
+        elif ref in paths:
+            path = paths[ref]
+            need = {"load_skill": "skill", "call_tool": "tool"}[path["action"]["kind"]]
+            if component != need or (path.get("turn") and f"turn:{path['turn']}" not in turns):
+                errors.append(f"{label} {ref} 组件不匹配或轮次越界")
+                continue
+        elif not ((component == "skill" and ref in evidence) or (component == "prompt" and ref in turns)):
+            errors.append(f"{label} ref 与组件不匹配或位置不存在")
+            continue
+        if "injection" in b:
+            jid = b["injection"]
+            if not isinstance(jid, str) or jid not in injections or injections[jid] != evidence.get(ref):
+                errors.append(f"{label} injection 必须与证据引用同一知识点")
+        key = (component, ref, name.strip())
+        if key in seen:
+            errors.append(f"{label} 来源重复，请合并 information")
+        seen.add(key)
 
 
 def check_cross(case, mapping, errors, warns):
@@ -1175,6 +1232,8 @@ def compile_case(case: dict, points: dict, version: str) -> list[dict]:
         "evalset_version": version,
     }
 
+    if case.get("source_bindings"):
+        base["source_bindings"] = case["source_bindings"]
     base["case_id"] = cid
     rows = [dict(base, uid=f"{cid}#0", variant_index=0, variant=None,
                  turns=[{"role": USER, "content": t} for t in turns])]
@@ -1544,7 +1603,7 @@ def cmd_build(args) -> int:
 # ---------------------------------------------------------------- case → md（render）
 
 META_KEYS = ("id", "title", "dim", "status", "status_note", "answerable", "history", "topic",
-             "granularity", "pair", "tags", "source", "owner", "拒答权重")
+             "granularity", "pair", "tags", "source", "source_bindings", "owner", "拒答权重")
 
 
 class _InlineList(list):

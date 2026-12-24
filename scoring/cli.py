@@ -177,7 +177,7 @@ def check_run_target(records: list[dict], manifest: dict | None, db: str | Path 
         raise StoreError("实验身份字段无效")
     synthetic = run.get("synthetic", False)
     if (type(synthetic) is not bool or any(r.get("synthetic", False) is not synthetic for r in records)
-            or ((run.get("agent") or {}).get("name") == "fake-dsh" and not synthetic)):
+            or ((run.get("agent") or {}).get("name") in ("fake-dsh","fake-dsh-per-turn") and not synthetic)):
         raise StoreError("实验模拟标记不一致")
     expected = root / exp["plan_id"] / ("synthetic.sqlite" if synthetic else "scores.sqlite")
     if path != expected or (path.exists() and path.stat().st_nlink != 1):
@@ -187,6 +187,10 @@ def check_run_target(records: list[dict], manifest: dict | None, db: str | Path 
             or run.get("run_id") != "exp-" + attempt[:32]):
         raise StoreError("实验必须为单次尝试的独立诊断运行")
     r = records[0]
+    if ("finished_at" in run and not run["finished_at"]) or (
+            "experiment_validation" in run and (not run.get("finished_at") or
+            run["experiment_validation"] != {"status":"accepted"} or r.get("status")!="ok")):
+        raise StoreError("实验未完成或未通过运行校验，请核对 run.json")
     if (r.get("experiment_attempt_id") != attempt or r.get("run_id") != run["run_id"]
             or type(r.get("trial")) is not int or r["trial"] < 1
             or not r.get("uid") or not r.get("mode") or (r.get("case") or {}).get("uid") != r["uid"]
@@ -289,7 +293,7 @@ def cmd_paired(args) -> int:
                 if args.cmd == "paired-review":
                     cell = next((c for p in result["pairs"].values() for c in p.values()
                                  if c["answer_id"] == args.answer), None)
-                    if (not cell or "record_sha" not in cell or not args.reason.strip()
+                    if (not cell or args.item not in cell["metrics"] or "record_sha" not in cell or not args.reason.strip()
                             or not args.reviewer.strip() or cell["metrics"][args.item].get("excluded")=="execution_error"):
                         raise StoreError("复核需要已完成的冻结回答、理由和评阅人")
                     if args.item == "abstention":
@@ -304,7 +308,7 @@ def cmd_paired(args) -> int:
                 with Path(args.out).open("x", encoding="utf8") as f:
                     json.dump(result,f,ensure_ascii=False,indent=2)
         print(json.dumps(dict(report_id=result["report_id"],synthetic=result["synthetic"],
-                              summary=result["summary"]),ensure_ascii=False))
+                              analysis=paired.analysis_status(result),summary=result["summary"]),ensure_ascii=False))
         return 0
     except (OSError, ValueError, KeyError, TypeError, StoreError) as exc:
         print(f"配对评测失败：{exc}",file=sys.stderr)
@@ -888,7 +892,7 @@ def main(argv=None) -> int:
             p.add_argument("--out", required=True, help="新报告路径，不覆盖历史文件")
         else:
             p.add_argument("--answer", required=True)
-            p.add_argument("--item", required=True, choices=["X1","F1","abstention"])
+            p.add_argument("--item", required=True, help="冻结计划内的条目编号或 abstention")
             for field in ("value","reason","reviewer"):
                 p.add_argument("--"+field, required=True)
         p.set_defaults(func=cmd_paired)

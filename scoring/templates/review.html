@@ -33,13 +33,19 @@
     {% for inj in v.injections_applied %}<span class="rv-pill">注入 {{ inj.point }} · {{ inj.option }}</span>{% endfor %}
   </div>
 
+  {% if v.source_bindings %}
+  <details class="rv-card"><summary>来源与运行记录（{{ v.source_bindings|length }} 项）</summary>
+    <p class="rv-meta">组件和信息类型来自运行时的用例标注。下方列出可核对的记录，无法据此确定模型采信了哪些信息。</p>
+    {{ m.source_bindings(v.source_bindings) }}
+  </details>
+  {% endif %}
   <div class="rv-concl" id="concl"></div>
 
   <div class="rv-review-layout">
     <section class="rv-conv" id="conv" aria-label="对话">
       {% if v.observed_tools %}<div class="rv-meta" style="margin-bottom:8px">生效工具（header 观测，doc/18 §2.2）：{{ v.observed_tools|join('、') }}</div>{% endif %}
       {% for t in v.turns %}
-      <article class="rv-turn" data-turn="{{ t.index or loop.index }}">
+      <article class="rv-turn" data-turn="{{ t.index or loop.index }}" id="source-turn-{{ t.index or loop.index }}">
         <div class="rv-turn-head"><b>第 {{ t.index or loop.index }} 轮</b>
           {% if t.status != 'ok' %}<span class="rv-obs" data-ok="false">{{ t.status }}</span>{% endif %}
           {% for s in t.skills %}<span class="rv-obs">技能 {{ s }} ✓</span>{% endfor %}
