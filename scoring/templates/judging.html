@@ -15,7 +15,7 @@
     <tr><th scope="row">{{ m.src(a.source) }} <span class="rv-mono">{{ a.operator }}</span></th>
       <td>{{ a.kind|kind_label }}</td><td class="rv-num">{{ a.n }}</td><td class="rv-num">{{ a.mean_diff|f1 }}</td>
       <td>{{ m.rate_cell(a.within, a.n, a.within_ci) }}</td>
-      <td class="rv-num"><a href="/review?tab=mismatch&op={{ a.operator|urlencode }}">{{ a.disagreements }}</a></td>
+      <td class="rv-num"><a href="/review?tab=mismatch&op={{ a.operator|urlencode }}&amp;{{ chain_query }}">{{ a.disagreements }}</a></td>
       <td>{% if a.n >= 30 and a.within_ci[0] >= 0.9 %}<span class="rv-flag">{{ a.suggest }}</span>{% else %}{{ a.suggest }}{% endif %}</td></tr>
     {% else %}
     <tr><td colspan="7" class="rv-empty">还没有人工复核：复核页的「同意机器」也计入，是模型抽检的手段。</td></tr>
@@ -30,7 +30,7 @@
       <div class="rv-meta" style="margin-bottom:6px"><span>{{ vd.uid }}</span><span>{{ vd.review.item_id }}</span><span>{{ vd.review.reviewer }}</span><span>{{ vd.review.at }}</span></div>
       <div style="display:flex;gap:8px;align-items:center;font-size:13px;margin-bottom:8px">
         {{ m.vval(vd.review.value, vd.review.score) }}<span class="rv-state" data-s="void">{{ vd.reason }}</span>
-        <a class="rv-btn" href="/review/{{ vd.review.answer_id|urlencode }}">重新判断 →</a></div>
+        <a class="rv-btn" href="/review/{{ vd.review.answer_id|urlencode }}?{{ chain_query }}">重新判断 →</a></div>
       {% else %}<div class="rv-meta">无</div>{% endfor %}
     </section>
     <section class="rv-card"><h2>人工总分与自动分差 &gt; 20</h2>

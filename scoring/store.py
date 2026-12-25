@@ -15,6 +15,7 @@ v9（doc/17 决定 15）：从空库起步，v1–v8 的迁移链删除，旧库
 from __future__ import annotations
 
 import json
+from contextlib import contextmanager
 from hashlib import sha256
 import sqlite3
 import threading
@@ -631,12 +632,23 @@ class Store:
         row = self.conn.execute("SELECT * FROM questions WHERE qkey=?", (qkey,)).fetchone()
         return dict(row) if row else None
 
-    def questions(self, active: bool | None = None) -> list[dict]:
-        sql = "SELECT * FROM questions"
-        args: tuple = ()
+    @staticmethod
+    def question_source(snapshot: str | None) -> tuple[str, tuple]:
+        """为列表、复核和统计提供同一组题及标准。历史权重只采用现有口径。"""
+        if not snapshot:
+            return "questions", ()
+        return """(SELECT q.qkey, q.uid, q.case_id, q.variant_index, q.rewrite, q.dim, q.topic,
+                          q.tags_json, q.input_fp, sv.standard_fp AS current_standard_fp,
+                          1 AS active, q.first_seen, q.granularity, 0 AS off_snapshot, q.current_scoring_fp
+                   FROM spec_versions sv JOIN questions q USING(qkey)
+                   WHERE sv.evalset_version=?)""", (snapshot,)
+
+    def questions(self, active: bool | None = None, snapshot: str | None = None) -> list[dict]:
+        source, args = self.question_source(snapshot)
+        sql = f"SELECT * FROM {source}"
         if active is not None:
             sql += " WHERE active=?"
-            args = (1 if active else 0,)
+            args += (1 if active else 0,)
         return [dict(r) for r in self.conn.execute(sql + " ORDER BY uid", args)]
 
     def current_spec(self, qkey: str) -> tuple[str, dict] | None:
@@ -992,22 +1004,65 @@ class Store:
                         self._conversation_sha(a, standard_fp)))
         return out
 
+    @contextmanager
+    def review_session(self, *, write=False):
+        """页面读取和预览各用一致的读快照。提交先取得写锁，再核对页面版本。"""
+        with self.lock:
+            if self.conn.in_transaction:
+                # submit_reviews 可由已持有写锁的服务调用，提交/回滚由外层统一负责。
+                yield
+                return
+            with self.conn:
+                self.conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+                yield
+
+    def review_revision(self, answer_id: str, chain_sha: str, rules_sha: str) -> tuple[str, str]:
+        """绑定页面展示的判定依据，防止旧草稿套用到同名的新条目。"""
+        a = self.answer(answer_id)
+        if not a:
+            raise StoreError("答案不存在")
+        q = self.question(a["qkey"]) or {}
+        fp = q.get("current_standard_fp") or a["judge_fp_at_run"]
+        _, sfp, _ = self.scoring_plan(q.get("case_id") or "", fp)
+        return fp, canonical_sha({
+            "answer_id": answer_id, "record": sha256(a["record_json"].encode()).hexdigest(),
+            "snapshot": self.current_snapshot(), "standard": fp, "scoring": sfp,
+            "chain": chain_sha, "rules": rules_sha,
+            "verdicts": sorted(self.verdicts(answer_id, fp, chain_sha), key=lambda v: v["item_id"]),
+            "reviews": self.reviews_for(answer_id),
+        })
+
     def submit_reviews(self, answer_id: str, entries: list[dict], total: dict | None, reviewer: str,
                        standard_fp: str, chain_sha: str, rules: Rules, rules_sha: str) -> dict:
         """一段对话的批量人工打分（复核服务改造方案 §6.4）：全部校验 → 同一事务追加 →
-        重算一次该答案的结论。任一条不合法则整体不写入；重算失败时追加的记录一并
+        重算该答案受影响的各链结论。任一条不合法则整体不写入；重算失败时追加的记录一并
         回滚，不留人工记录 + 旧结论的中间态。返回结论行。"""
-        rows = self._validate_entries(answer_id, entries, total, standard_fp, chain_sha)
-        ts = now()
-        with self.lock, self.conn:
+        with self.review_session(write=True):
+            rows = self._validate_entries(answer_id, entries, total, standard_fp, chain_sha)
+            ts = now()
             for item_id, value, score, reason, item_sha, ans_sha in rows:
                 self.conn.execute(
                     "INSERT INTO reviews(answer_id, item_id, item_sha, answer_sha, value, reason, reviewer, at, score)"
                     " VALUES(?,?,?,?,?,?,?,?,?)",
                     (answer_id, item_id, item_sha, ans_sha, value, reason, reviewer, ts, score))
-            v, sfp = self._conclude(answer_id, standard_fp, chain_sha, rules)
-            self._write_conclusion(self.conn, answer_id, standard_fp, chain_sha, rules_sha, sfp, v)
-        return self.conclusion(answer_id, standard_fp, chain_sha, rules_sha, sfp) or {}
+            # 人工改判按条目和回答生效，不绑定判定链。只重算已有的判定，不调用算子。
+            targets = {(standard_fp, chain_sha)}
+            for item_id, _, _, _, item_sha, ans_sha in rows:
+                if item_id == TOTAL_ITEM:
+                    targets.update(tuple(r) for r in self.conn.execute(
+                        "SELECT standard_fp, chain_sha FROM conclusions WHERE answer_id=? AND standard_fp=?"
+                        " UNION SELECT standard_fp, chain_sha FROM verdicts WHERE answer_id=? AND standard_fp=?",
+                        (answer_id, standard_fp, answer_id, standard_fp)))
+                else:
+                    targets.update(tuple(r) for r in self.conn.execute(
+                        "SELECT standard_fp, chain_sha FROM verdicts WHERE answer_id=? AND item_id=?"
+                        " AND item_sha=? AND answer_sha=?", (answer_id, item_id, item_sha, ans_sha)))
+            for fp, chain in sorted(targets):
+                v, sfp = self._conclude(answer_id, fp, chain, rules)
+                self._write_conclusion(self.conn, answer_id, fp, chain, rules_sha, sfp, v)
+                if (fp, chain) == (standard_fp, chain_sha):
+                    result = self.conclusion(answer_id, fp, chain, rules_sha, sfp)
+            return result or {}
 
     def preview_conclusion(self, answer_id: str, entries: list[dict], total: dict | None,
                            standard_fp: str, chain_sha: str, rules: Rules) -> EpisodeVerdict:
@@ -1067,14 +1122,14 @@ class Store:
             out.append({"row": vrow, "eff": self.effective(vrow, reviews)})
         return out
 
-    def voided_reviews(self, answer_id: str) -> list[dict]:
+    def voided_reviews(self, answer_id: str, standard_fp: str | None = None) -> list[dict]:
         """作废改判清单（§6）：相对当前期望（缺省回退执行时期望），条目不存在、
         answer_sha / item_sha 不匹配或取值不合法的改判。"""
         a = self.answer(answer_id)
         if a is None:
             return []
         cur = self.current_spec(a["qkey"])
-        fp = cur[0] if cur else a["judge_fp_at_run"]
+        fp = standard_fp or (cur[0] if cur else a["judge_fp_at_run"])
         refs: dict[str, dict] = {}
         for chain in self._chain_shas_of(answer_id, fp):
             for vrow in self.verdicts(answer_id, fp, chain):
@@ -1113,23 +1168,25 @@ class Store:
     # ---------------------------------------------------------------- 复核队列取数（R2）
 
     def undecided_items(self, chain_sha: str, run_id: str | None = None,
-                        page: int = 0, size: int = 20, veto_mode: str = "zero") -> tuple[list[dict], int]:
+                        page: int = 0, size: int = 20, veto_mode: str = "zero",
+                        snapshot: str | None = None) -> tuple[list[dict], int]:
         """未决队列（§6.3 按有效结论取数）：机器结论为空或异常、且没有效人工改判
         （answer_sha + item_sha 匹配、取值在 scale 内）的参与条目。成员规则 =
         rules.live_items 单一实现（doc/17 §2.1 末列 / §6.4）：权重 > 0 的计分条目或
         所在节点有默认规则；参考、权重 0 的期望事实不进；短路时只有前提条目；
         未分配用例整例跳过。"""
-        sql = """SELECT v.answer_id, v.item_id, v.kind, v.turn, v.value AS machine_value,
+        source, args0 = self.question_source(snapshot)
+        sql = f"""SELECT v.answer_id, v.item_id, v.kind, v.turn, v.value AS machine_value,
                  v.source AS machine_source, v.reason AS machine_reason, v.status,
                  q.uid, q.case_id, a.run_id, a.episode_id, a.mode, a.trial, a.qkey,
                  q.current_standard_fp,
                  (SELECT r.value FROM reviews r WHERE r.answer_id = v.answer_id AND r.item_id = v.item_id
                     AND r.answer_sha = v.answer_sha AND r.item_sha = v.item_sha
                     ORDER BY r.review_id DESC LIMIT 1) AS review_value
-                 FROM verdicts v JOIN answers a USING(answer_id) JOIN questions q ON a.qkey = q.qkey
+                 FROM verdicts v JOIN answers a USING(answer_id) JOIN {source} q ON a.qkey = q.qkey
                  WHERE q.current_standard_fp = v.standard_fp AND v.chain_sha = ?
                    AND (v.status != 'ok' OR v.value IS NULL)"""
-        args: list = [chain_sha]
+        args: list = [*args0, chain_sha]
         if run_id:
             sql += " AND a.run_id = ?"
             args.append(run_id)
@@ -1161,9 +1218,9 @@ class Store:
                      for r in self.conn.execute(
                          f"SELECT qkey, standard_fp, spec_json FROM specs WHERE qkey IN ({qmarks_q})",
                          tuple(qkeys))}
-            plan_by_case: dict[str, tuple[dict, str, bool]] = {}
-            for cid in {c.get("case_id") for c in cands if c.get("case_id")}:
-                plan_by_case[cid] = self.scoring_plan(cid)
+            plans = {key: self.scoring_plan(*key)[0] for key in {
+                (c["case_id"], c["current_standard_fp"] if snapshot else None)
+                for c in cands if c.get("case_id")}}
             items_by_spec = {key: [Item(kind, iid, None, None, {}) for iid, kind in spec_items(spec)]
                              for key, spec in specs.items()}
             for a_id, items_ in by_answer.items():
@@ -1171,7 +1228,7 @@ class Store:
                 forced = first["mode"] == "forced"
                 fp = first["current_standard_fp"]
                 spec = specs.get((first["qkey"], fp)) or {}
-                plan = plan_by_case.get(first["case_id"], ({}, "", False))[0]
+                plan = plans.get((first["case_id"], fp if snapshot else None), {})
                 if plan.get("unassigned"):
                     continue                       # 未分配用例：整例跳过（doc/17 §4）
                 rows_ = [v for v in vr_by_answer.get(a_id, []) if v["standard_fp"] == fp]
@@ -1199,20 +1256,22 @@ class Store:
 
     # ---------------------------------------------------------------- 质量聚合（R7）
 
-    def human_machine_compare(self, chain_sha: str, operator: str | None = None) -> tuple[list[dict], int, int]:
+    def human_machine_compare(self, chain_sha: str, operator: str | None = None,
+                              snapshot: str | None = None) -> tuple[list[dict], int, int]:
         """人工与机器不一致清单 + 规则一致率（一条 SQL 聚合，R7）：
         只看有人工改判的条目；每条目取最后一条有效改判（sha 匹配 + 取值合法）。
         operator 非空时只看该算子的条目（判定质量页分歧链接）。返回 (mismatch 列表, rule_agree, rule_total)。"""
-        sql = """SELECT v.answer_id, v.item_id, v.kind, v.value AS machine_value, v.source AS machine_source,
+        source, args0 = self.question_source(snapshot)
+        sql = f"""SELECT v.answer_id, v.item_id, v.kind, v.value AS machine_value, v.source AS machine_source,
                  v.operator, q.uid, r.value AS review_value, r.review_id
                  FROM reviews r
                  CROSS JOIN answers a ON a.answer_id = r.answer_id
-                 CROSS JOIN questions q ON q.qkey = a.qkey
+                 CROSS JOIN {source} q ON q.qkey = a.qkey
                  CROSS JOIN verdicts v ON v.standard_fp = q.current_standard_fp
                     AND r.answer_id = v.answer_id AND r.item_id = v.item_id
                     AND r.answer_sha = v.answer_sha AND r.item_sha = v.item_sha
                  WHERE v.chain_sha = ?"""
-        args: tuple = (chain_sha,)
+        args: tuple = (*args0, chain_sha)
         if operator:
             sql += " AND v.operator = ?"
             args += (operator,)
@@ -1396,6 +1455,7 @@ class Store:
         缺判定的 c_status 为 NULL → 待重判）。snapshot 给定时按该快照逐题解析标准
         （doc/15 §1.1），缺省当前标准；被测指纹与拆字段列随行（对比页免 join）。
         record_json 较大，仅在 with_records=True（锚点绊线）时随行带出。"""
+        source, args = self.question_source(snapshot)
         record_col = "a.record_json, " if with_records else ""
         sql = f"""
         SELECT a.answer_id, a.qkey, a.run_id, a.episode_id, a.judge_fp_at_run, a.profile_id,
@@ -1412,7 +1472,7 @@ class Store:
                c.status AS c_status, c.reason AS c_reason, c.detail_json,
                c.score AS c_score, c.score_min AS c_score_min, c.score_max AS c_score_max,
                c.score_source AS c_score_source
-        FROM answers a JOIN questions q ON a.qkey = q.qkey
+        FROM answers a JOIN {source} q ON a.qkey = q.qkey
         LEFT JOIN runs r0 ON r0.run_id = a.run_id
         LEFT JOIN conclusions c ON c.answer_id = a.answer_id AND c.chain_sha = ?
              AND c.rules_sha = ?
@@ -1420,25 +1480,10 @@ class Store:
              AND c.scoring_fp = q.current_scoring_fp
         ORDER BY a.answer_id"""
         # 宽表逐行 dict(sqlite3.Row) 会为每个列名线性查找。列顺序在同一游标中固定。
-        cursor = self.conn.execute(sql, (chain_sha, rules_sha))
+        cursor = self.conn.execute(sql, (*args, chain_sha, rules_sha))
         columns = tuple(col[0] for col in cursor.description)
         rows = [dict(zip(columns, row)) for row in cursor]
-        if snapshot:                       # 按快照逐题解析标准（§1.1）并过滤不在快照内的题
-            std_of = {r["qkey"]: r["standard_fp"] for r in self.conn.execute(
-                "SELECT qkey, standard_fp FROM spec_versions WHERE evalset_version=?", (snapshot,))}
-            out = []
-            for r in rows:
-                fp = std_of.get(r["qkey"])
-                if fp is None:
-                    continue                # 这一题不在快照里：不活跃，不参与统计
-                c = self.conclusion(r["answer_id"], fp, chain_sha, rules_sha) or {}
-                r["current_standard_fp"] = fp
-                r["c_status"], r["c_reason"] = c.get("status"), c.get("reason") or ""
-                r["c_score"], r["c_score_min"] = c.get("score"), c.get("score_min")
-                r["c_score_max"], r["c_score_source"] = c.get("score_max"), c.get("score_source")
-                r["c_standard"], r["c_scoring"] = c.get("standard_fp"), c.get("scoring_fp")
-                out.append(r)
-            rows = out
+
         labels = self.run_labels()          # 展示名随行（命名改造）：runtag/队列/对比用
         for r in rows:
             r["run_label"] = labels.get(r["run_id"]) or r["run_id"]
@@ -1487,20 +1532,21 @@ class Store:
                              tab: str = "undecided", run_id: str | None = None, dim: str | None = None,
                              spot_ratio: float = 0.1, operator: str | None = None,
                              page: int = 0, size: int = 20,
-                             first_input: bool = True) -> tuple[list[dict], dict]:
+                             first_input: bool = True, snapshot: str | None = None) -> tuple[list[dict], dict]:
         """复核队列（以对话为单位，五个标签）：SQL 聚合 + 分页。
         undecided=结论待定（区间跨及格线/前提未判，含判定异常）；unjudged=结论已定仍有未判；
         spot=模型判过且无人工（按比例抽样）；mismatch=人工≠机器；failed=会话失败。
         first_input=False 供复核页取上/下一段：免解析全部 record（大库性能）。"""
         # 只读取队列实际使用的列，避免复制全部会话的配置、摘要及计分明细。
-        sql = """SELECT a.answer_id,a.run_id,a.mode,a.trial,a.qkey,a.run_status,a.models_json,
+        source, args = self.question_source(snapshot)
+        sql = f"""SELECT a.answer_id,a.run_id,a.mode,a.trial,a.qkey,a.run_status,a.models_json,
                         a.profile_id,q.uid,q.case_id,q.dim,c.status AS c_status,c.reason AS c_reason,
                         c.score AS c_score,c.score_min AS c_score_min,c.score_max AS c_score_max
-                 FROM answers a JOIN questions q ON a.qkey=q.qkey
+                 FROM answers a JOIN {source} q ON a.qkey=q.qkey
                  LEFT JOIN conclusions c ON c.answer_id=a.answer_id AND c.chain_sha=?
                      AND c.rules_sha=? AND c.standard_fp=q.current_standard_fp
                      AND c.scoring_fp=q.current_scoring_fp WHERE 1=1"""
-        params = [chain_sha, rules_sha]
+        params = [*args, chain_sha, rules_sha]
         if run_id:
             sql += " AND a.run_id=?"
             params.append(run_id)
@@ -1510,13 +1556,15 @@ class Store:
         labels = self.run_labels()
         rows = self.conn.execute(sql,params)
         pend_items, _ = self.undecided_items(chain_sha, run_id=run_id, page=0, size=10 ** 9,
-                                             veto_mode=rules.score.veto_mode)
+                                             veto_mode=rules.score.veto_mode, snapshot=snapshot)
         pend_by_answer: dict[str, list[dict]] = defaultdict(list)
         for c in pend_items:
             pend_by_answer[c["answer_id"]].append(c)
-        mismatch_ids = {m["answer_id"] for m in self.human_machine_compare(chain_sha, operator)[0]}
+        mismatch_ids = {m["answer_id"] for m in self.human_machine_compare(chain_sha, operator, snapshot)[0]}
         judge_ids = {r["answer_id"] for r in self.conn.execute(
-            "SELECT DISTINCT answer_id FROM verdicts WHERE chain_sha=? AND source='judge'", (chain_sha,))}
+            f"SELECT DISTINCT v.answer_id FROM verdicts v JOIN answers a USING(answer_id)"
+            f" JOIN {source} q ON a.qkey=q.qkey AND q.current_standard_fp=v.standard_fp"
+            " WHERE v.chain_sha=? AND v.source='judge'", (*args, chain_sha))}
         human_ids = {r["answer_id"] for r in self.conn.execute("SELECT DISTINCT answer_id FROM reviews")}
         pass_mark = rules.score.pass_mark
         convs: list[dict] = []
@@ -1645,7 +1693,7 @@ class Store:
                 "tool_errors": obs.get("tool_errors") or [],
             })
         concl = self.conclusion(answer_id, fp, chain_sha, rules_sha) or {}
-        voided = self.voided_reviews(answer_id)
+        voided = self.voided_reviews(answer_id, fp)
         conv_sha = conversation_sha(ctx)
         override = self.total_override(reviews, fp, conv_sha)
         manifest = json.loads((self.run(a["run_id"]) or {}).get("snapshot_json") or "{}")

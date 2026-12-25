@@ -11,39 +11,57 @@
                  'parts': (c.detail.parts if c and c.detail else []) or []} %}
 <main class="rv-page" style="max-width:none" data-review-body
       data-answer="{{ v.answer_id }}" data-chain="{{ chain_sha }}" data-pass-mark="{{ pass_mark }}"
-      data-mode="{{ v.mode }}"
-      data-tab="{{ tab }}"
+      data-mode="{{ v.mode }}"{% if revision %} data-revision="{{ revision }}"{% endif %}
+      data-tab="{{ tab }}" data-scope='{{ queue_scope|tojson }}'
       data-next="{{ next_url }}" data-prev="{{ prev_url }}"
       data-preview-url="/api/review/preview" data-submit-url="/api/reviews"
       data-concl='{{ concl0|tojson }}'>
-  <div class="rv-crumb"><a href="/review?tab={{ tab }}{% if extra_qs %}&{{ extra_qs }}{% endif %}">复核</a> / {{ tab_labels[tab] }}{% if pos %} / 第 {{ pos }} 段，共 {{ total_q }} 段{% endif %}</div>
+  <div class="rv-crumb"><a href="{{ review_home }}">复核</a> / {{ tab_labels[tab] }}{% if queue_scope.run_id %} / {{ queue_scope.run_id }}{% endif %}{% if queue_scope.dim %} / {{ queue_scope.dim }}{% endif %}{% if pos %} / 第 {{ pos }} 段，共 {{ total_q }} 段{% endif %}</div>
   <div class="rv-page-head" style="margin:4px 0 12px">
     <h1>{{ v.uid }}</h1>
     <span class="rv-meta"><span>{{ v.dim or '?' }}</span><span>{{ v.topic or '' }}</span>
       {% if v.rewrite %}<span>{{ v.rewrite }}</span>{% endif %}
-      <a href="/case/{{ v.case_id }}">用例详情 →</a></span>
+      <a href="/case/{{ v.case_id }}?{{ case_query }}">用例详情 →</a></span>
   </div>
-  <div class="rv-runtag" style="margin-bottom:12px">
-    <span class="rv-runtag-k">被测</span>
-    <span class="rv-pill"><b>{{ v.models|join('、') if v.models else '?' }}</b>{% if v.reasoning_effort %} · 努力 {{ v.reasoning_effort }}{% endif %}</span>
-    <span class="rv-pill rv-pill--mono">{{ v.profile }}</span>
-    <span class="rv-pill">{{ v.mode }} · 第 {{ v.trial }} 次</span>
-    <span class="rv-pill rv-pill--mono" title="{{ v.run_id }}">{{ v.run_label or v.run_id }}</span>
-    <span class="rv-pill">技能 {{ v.skills_mode or '?' }}</span>
-    {% for inj in v.injections_applied %}<span class="rv-pill">注入 {{ inj.point }} · {{ inj.option }}</span>{% endfor %}
-  </div>
-
-  {% if v.source_bindings %}
-  <details class="rv-card"><summary>来源与运行记录（{{ v.source_bindings|length }} 项）</summary>
+  <details class="rv-execution">
+    <summary>
+      <span class="rv-meta">被测模型</span>
+      <b>{{ v.models|join('、') if v.models else '未记录' }}</b>
+      {% if v.reasoning_effort %}<span>推理强度 {{ v.reasoning_effort }}</span>{% endif %}
+      <span>{{ v.mode }} · 第 {{ v.trial }} 次</span>
+      {% if v.injections_applied %}<span>注入 {{ v.injections_applied|length }} 项</span>{% endif %}
+      {% if v.source_bindings %}<span>来源 {{ v.source_bindings|length }} 项</span>{% endif %}
+      <span class="rv-execution-link">运行详情</span>
+    </summary>
+    <dl>
+      <dt>执行批次</dt><dd>{{ v.run_label or v.run_id }}{% if v.run_label and v.run_label != v.run_id %} · {{ v.run_id }}{% endif %}</dd>
+      <dt>被测配置</dt><dd>{{ v.profile }}</dd>
+      <dt>执行时快照</dt><dd>{{ v.evalset_version or '未记录' }}</dd>
+      <dt>技能模式</dt><dd>{{ v.skills_mode or '未记录' }}</dd>
+      {% if v.injections_applied %}<dt>注入内容</dt><dd>{% for inj in v.injections_applied %}<span class="rv-pill">注入 {{ inj.point }} · {{ inj.option }}</span>{% endfor %}</dd>{% endif %}
+      {% if v.observed_tools %}<dt>生效工具</dt><dd>{{ v.observed_tools|join('、') }}</dd>{% endif %}
+    </dl>
+    {% if v.source_bindings %}
+    <h3>来源与运行记录（{{ v.source_bindings|length }} 项）</h3>
     <p class="rv-meta">组件和信息类型来自运行时的用例标注。下方列出可核对的记录，无法据此确定模型采信了哪些信息。</p>
     {{ m.source_bindings(v.source_bindings) }}
+    {% endif %}
   </details>
-  {% endif %}
-  <div class="rv-concl" id="concl"></div>
+  <div class="rv-concl" id="concl">
+    {% if readonly or not c %}
+      {% if c %}{{ m.verdict(c.status) }}
+        {% if c.score is not none %}<b>{{ c.score|f1 }} 分</b>
+        {% elif c.score_min is not none and c.score_max is not none %}{{ c.score_min|f1 }}–{{ c.score_max|f1 }} 分{% endif %}
+        {{ c.reason or '' }}
+      {% elif readonly %}此版本没有匹配的已保存结论
+      {% else %}当前配置下暂无已保存结论。可在「评测设置」中切换判定配置。{% endif %}
+      {% if prev_url %}<a class="rv-btn" href="{{ prev_url }}">上一段</a>{% endif %}
+      {% if next_url %}<a class="rv-btn" href="{{ next_url }}">下一段</a>{% endif %}
+    {% endif %}
+  </div>
 
   <div class="rv-review-layout">
     <section class="rv-conv" id="conv" aria-label="对话">
-      {% if v.observed_tools %}<div class="rv-meta" style="margin-bottom:8px">生效工具（header 观测，doc/18 §2.2）：{{ v.observed_tools|join('、') }}</div>{% endif %}
       {% for t in v.turns %}
       <article class="rv-turn" data-turn="{{ t.index or loop.index }}" id="source-turn-{{ t.index or loop.index }}">
         <div class="rv-turn-head"><b>第 {{ t.index or loop.index }} 轮</b>
@@ -65,8 +83,7 @@
     <aside class="rv-sheet" id="sheet" aria-label="评分表">
       <div class="rv-sheet-head"><h2>评分表</h2>
         <span class="rv-meta"><span>{{ v.sections|map(attribute='rows')|map('length')|sum }} 条</span>
-          <span>及格 {{ pass_mark }}</span>
-          <input class="rv-input" id="reviewer" placeholder="评审人" style="width:90px;height:26px;font-size:12px"></span></div>
+          <span>及格 {{ pass_mark|f1 }} 分</span></span></div>
       {% for sec in v.sections %}
       <div class="rv-sec">{{ sec.label }} <span>· {{ sec.hint }}</span></div>
       {% for r in sec.rows %}
@@ -105,6 +122,9 @@
         <div class="rv-meta" style="font-size:12px">{{ m.src('human') }}<span>{{ r.human.reviewer }} · {{ r.human.at }}</span>
           {% if r.human.reason %}<span>理由：{{ r.human.reason }}</span>{% endif %}</div>
         {% endif %}
+        {% if readonly %}
+          {% if r.human %}{{ m.vval(r.human.value, r.human.score) }}{% endif %}
+        {% else %}
         <div class="rv-hc">
           <fieldset class="rv-picker rv-picker--sm"><legend>{{ r.id }} 的结论</legend>
             {% for val in scales.get(r.kind, []) %}
@@ -124,9 +144,11 @@
         </div>
         <input class="rv-input rv-why" placeholder="理由（可选，E 键聚焦）" value="{{ r.human.reason if r.human and r.human.reason else '' }}"
                {% if not loop.last %}style="display:none"{% endif %}>
+        {% endif %}
       </div>
       {% endfor %}
       {% endfor %}
+      {% if not readonly %}
       <div class="rv-total" id="total"></div>
       {% if v.weights_touched_after and v.override %}
       <div class="rv-notice" data-tone="notice" style="margin:8px 0;padding:8px 12px">
@@ -137,6 +159,7 @@
         <span class="rv-kbd">Y</span> 同意机器 · <span class="rv-kbd">E</span> 理由 · <span class="rv-kbd">T</span> 手改总分 ·
         <span class="rv-kbd">[</span> 上一段 · <span class="rv-kbd">]</span> 跳过 ·
         <span class="rv-kbd">Ctrl ↵</span> 提交并下一段</div>
+      {% elif v.override %}<div class="rv-total">人工会话分 {{ v.override.score|f1 }} · {{ v.override.reason }}</div>{% endif %}
       {% if v.voided %}
       <div class="rv-total" style="border-top:1px dashed var(--line)">
         <b>作废的人工分数（期望或回答已变）</b>
@@ -147,4 +170,4 @@
   </div>
 </main>
 {% endblock %}
-{% block scripts %}<script src="/static/review.js"></script>{% endblock %}
+{% block scripts %}{% if not readonly %}<script src="/static/review.js"></script>{% endif %}{% endblock %}

@@ -4,12 +4,11 @@
 {% block body %}
 <main class="rv-page" data-page="queue">
   <div class="rv-page-head"><h1>复核</h1>
-    <span class="rv-meta"><span>以对话为单位</span><span>判定配置 {{ chain_short }}</span></span></div>
+    <span class="rv-meta">共 {{ meta.total }} 段对话</span></div>
 
   {% if pending_rejudge %}
   <div class="rv-notice" style="margin-bottom:12px"><b>{{ pending_rejudge }} 段对话在当前判定配置下缺判定</b>
-    <span>期望已修订，需补判后才进入队列。</span>
-    <span class="rv-cmd">python -m scoring rejudge<button type="button">复制</button></span></div>
+    <span>请核对判定配置与用例标准。缺少判定的对话需按对应配置补判。</span></div>
   {% endif %}
 
   <nav class="rv-tabs" aria-label="队列" style="margin-bottom:12px">
@@ -20,8 +19,8 @@
   </nav>
 
   <form class="rv-filterbar" style="margin-bottom:12px" onsubmit="return false">
-    <div class="rv-field"><label>run</label><span class="rv-field-row"><select class="rv-select" id="run-select" onchange="f('run_id',this.value)">
-      <option value="">全部 run</option>{% for r in run_ids %}<option value="{{ r }}" data-label="{{ run_labels.get(r, '') }}" {% if r == q_run %}selected{% endif %}>{{ run_labels.get(r, r) }} · {{ r[:8] }}</option>{% endfor %}</select>
+    <div class="rv-field"><label for="run-select">执行批次</label><span class="rv-field-row"><select class="rv-select" id="run-select" onchange="f('run_id',this.value)">
+      <option value="">全部批次</option>{% for r in run_ids %}<option value="{{ r }}" data-label="{{ run_labels.get(r, '') }}" {% if r == q_run %}selected{% endif %}>{{ run_labels.get(r, r) }} · {{ r[:8] }}</option>{% endfor %}</select>
       <button class="rv-icon-btn" type="button" id="run-name-btn" title="给选中的 run 命名" aria-label="给 run 命名">✎</button></span></div>
     <div class="rv-field"><label>维度</label><select class="rv-select" onchange="f('dim',this.value)">
       <option value="">全部维度</option>{% for d in dims %}<option value="{{ d }}" {% if d == q_dim %}selected{% endif %}>{{ d }}</option>{% endfor %}</select></div>
@@ -33,18 +32,14 @@
     <div class="rv-field"><label>算子</label><select class="rv-select" onchange="f('op',this.value)">
       <option value="">全部算子</option>{% for o in operators %}<option value="{{ o }}" {% if o == q_op %}selected{% endif %}>{{ o }}</option>{% endfor %}</select></div>
     {% endif %}
-    <div class="rv-field"><label>评审人</label><input class="rv-input" id="reviewer" placeholder="记入 localStorage" style="width:140px"></div>
   </form>
 
   {% if not convs %}<div class="rv-empty"><b>队列为空</b>这个标签下没有待处理对话。</div>{% endif %}
-  {% set review_qs = 'tab=' + tab %}
-  {% if q_op %}{% set review_qs = review_qs + '&op=' + (q_op|urlencode) %}{% endif %}
-  {% if tab == 'spot' %}{% set review_qs = review_qs + '&spot=' + (spot|string) %}{% endif %}
   <ul class="rv-cq">
     {% for c in convs %}
     <li>{{ m.verdict(c.status, lg=True) }}
       <div class="rv-cq-main">
-        <div class="rv-cq-title"><a href="/review/{{ c.answer_id|urlencode }}?{{ review_qs }}">{{ c.uid }}{% if c.rewrite is defined %}{% endif %}</a>
+        <div class="rv-cq-title"><a href="{{ detail_url(c.answer_id) }}">{{ c.uid }}</a>
           {% if tab == 'undecided' %}{{ c.first_input[:60] }}{% endif %}</div>
         {{ m.runtag(c) }}
       </div>
@@ -59,7 +54,7 @@
         {% if c.pending %}<span class="rv-state" data-s="need">待判 {{ c.pending }}</span>
           {% for k, n in c.pending_kinds.items() %}<span class="rv-kind">{{ k|kind_label }} {{ n }}</span>{% endfor %}{% endif %}
         {% if tab == 'failed' %}<span class="rv-state" data-s="void">{{ c.run_status }}</span>{% endif %}
-        <a class="rv-btn" href="/review/{{ c.answer_id|urlencode }}?{{ review_qs }}">复核</a></span></li>
+        <a class="rv-btn" href="{{ detail_url(c.answer_id) }}">{{ "查看" if readonly else "复核" }}</a></span></li>
     {% endfor %}
   </ul>
   {{ m.pager(meta.page, pages, pager_base) }}

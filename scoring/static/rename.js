@@ -6,11 +6,12 @@
       var id = cfg.getId();
       if (!id) { cfg.btn.title = cfg.emptyHint || '先选择目标'; return; }
       var wrap = document.createElement('span');
-      wrap.style.cssText = 'display:inline-flex;gap:6px;align-items:center';
+      wrap.className = 'rv-rename';
+      if (cfg.onEdit) cfg.onEdit(true);
       var inp = document.createElement('input');
       inp.className = 'rv-input';
       inp.maxLength = 60;
-      inp.style.width = '240px';
+      inp.setAttribute('aria-label', '新名称');
       inp.placeholder = cfg.placeholder || '';
       inp.value = cfg.getLabel() || '';
       var ok = document.createElement('button');
@@ -22,20 +23,30 @@
       cfg.btn.style.display = 'none';
       cfg.host.after(wrap);
       inp.focus(); inp.select();
-      function done() { wrap.remove(); cfg.host.style.display = ''; cfg.btn.style.display = ''; }
+      function done() {
+        wrap.remove(); cfg.host.style.display = ''; cfg.btn.style.display = '';
+        if (cfg.onEdit) cfg.onEdit(false);
+        cfg.btn.focus();
+      }
       ok.addEventListener('click', function () {
+        ok.disabled = no.disabled = inp.disabled = true;
         var body = {};
         body[cfg.key] = id;
         body[cfg.field] = inp.value;
         fetch(cfg.url, { method: 'POST', headers: { 'Content-Type': 'application/json' },
                          body: JSON.stringify(body) })
-          .then(function (r) { if (!r.ok) throw new Error('保存失败'); location.reload(); })
+          .then(function (r) {
+            if (!r.ok) throw new Error('保存失败');
+            if (!cfg.onSave) return location.reload();
+            done();
+            cfg.onSave(id, inp.value.trim());
+          })
           .catch(function (e) { done(); alert(e.message); });
       });
       no.addEventListener('click', done);
       inp.addEventListener('keydown', function (ev) {
         if (ev.key === 'Enter') { ev.preventDefault(); ok.click(); }
-        if (ev.key === 'Escape') done();
+        if (ev.key === 'Escape') { ev.preventDefault(); done(); }
       });
     });
   };

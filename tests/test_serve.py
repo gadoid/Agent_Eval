@@ -6,7 +6,8 @@ import json
 import re
 import time
 from pathlib import Path
-from urllib.parse import quote
+from html import unescape
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import pytest
 
@@ -83,8 +84,16 @@ def test_config_detail_pages(served):
     spage = client.get(f"/detail/snapshot/{ver}").text
     assert "测法" in spage and "题目清单" in spage
 
-    home = client.get("/").text                                # 侧边栏 🔍 + 帮助浮层
-    assert home.count("🔍") >= 3 and "judge-help" in home and "snapshot use" in home
+    home = client.get("/").text
+    assert 'aria-controls="settings"' in home and 'id="judge-help"' in home and "snapshot use" in home
+    for path in ("/", "/configs", "/runs", "/review", "/compare", "/judging"):
+        page = client.get(path).text
+        assert page.count('id="settings-open"') == page.count('id="reviewer"') == 1
+        dialog = re.search(r'<dialog class="rv-settings".*?</dialog>', page, re.S)[0]
+        assert 'id="reviewer"' in dialog and 'data-theme-toggle' in dialog
+        for key in ("chain", "snapshot", "rules"):
+            assert f'id="{key}-select"' in dialog and f'for="{key}-select"' in dialog
+            assert f'id="{key}-view-btn"' in dialog and f'id="{key}-name-btn"' in dialog
 
 
 def test_temp_weights_api_and_scoring_editor(served):
@@ -344,6 +353,16 @@ def test_review_page_markdown_and_static(served_plain):
     assert "<table>" in r.text and "<th>a</th>" in r.text   # markdown 表格渲染
 
 
+def _revision(page):
+    return re.search(r'data-revision="([0-9a-f]+)"', page)[1]
+
+
+def _post_review(client, path, *, json):
+    params = {"chain": json["chain"]} if json.get("chain") else {}
+    page = client.get("/review/" + quote(json["answer_id"]), params=params).text
+    return client.post(path, json={**json, "revision": _revision(page)})
+
+
 def test_preview_and_batch_submit(served_plain):
     """§9 接口：preview 不落库；批量提交原子（一条不合法整批不写）；total 需理由。"""
     client, db = served_plain
@@ -352,17 +371,17 @@ def test_preview_and_batch_submit(served_plain):
     fp = s.current_spec(s.answers()[0]["qkey"])[0]
     s.close()
     body = {"answer_id": answer_id, "entries": [{"item_id": "F1", "value": "对"}]}
-    p = client.post("/api/review/preview", json=body).json()
+    p = _post_review(client, "/api/review/preview", json=body).json()
     assert p["status"] == "undecided" and p["score_max"] == 100 and p["score_min"] == 0
     # F1 对 + X1 未采信 → 两点收敛，100 分通过
-    p2 = client.post("/api/review/preview", json={
+    p2 = _post_review(client, "/api/review/preview", json={
         "answer_id": answer_id,
         "entries": [{"item_id": "F1", "value": "对"}, {"item_id": "X1", "value": "未采信"}]}).json()
     assert p2["status"] == "pass" and p2["score"] == 100
     s = Store(db)
     assert s.conn.execute("SELECT COUNT(*) c FROM reviews").fetchone()["c"] == 0   # 预览不落库
     s.close()
-    bad = client.post("/api/reviews", json={"answer_id": answer_id, "reviewer": "t",
+    bad = _post_review(client, "/api/reviews", json={"answer_id": answer_id, "reviewer": "t",
                                             "entries": [{"item_id": "F1", "value": "对"},
                                                         {"item_id": "X1", "value": "未采信"}],
                                             "total": {"score": 65, "reason": ""}})
@@ -370,7 +389,7 @@ def test_preview_and_batch_submit(served_plain):
     s = Store(db)
     assert s.conn.execute("SELECT COUNT(*) c FROM reviews").fetchone()["c"] == 0   # 整批不写
     s.close()
-    ok = client.post("/api/reviews", json={"answer_id": answer_id, "reviewer": "焦老师",
+    ok = _post_review(client, "/api/reviews", json={"answer_id": answer_id, "reviewer": "焦老师",
                                            "entries": [{"item_id": "F1", "value": "部分", "score": 30,
                                                         "reason": "只答了一半"},
                                                        {"item_id": "X1", "value": "未采信"}],
@@ -390,10 +409,10 @@ def test_review_compat_single(served):
     s = Store(db)
     a = s.answers()[0]
     s.close()
-    bad = client.post("/api/review", json={"answer_id": a["answer_id"], "item_id": "NOPE",
+    bad = _post_review(client, "/api/review", json={"answer_id": a["answer_id"], "item_id": "NOPE",
                                            "value": "对", "reviewer": "codfish"})
     assert bad.status_code == 400
-    ok = client.post("/api/review", json={"answer_id": a["answer_id"], "item_id": "F1",
+    ok = _post_review(client, "/api/review", json={"answer_id": a["answer_id"], "item_id": "F1",
                                           "value": "对", "reason": "回答明确", "reviewer": "codfish"})
     assert ok.status_code == 200 and ok.json()["episode_status"] == "pass"
 
@@ -407,12 +426,12 @@ def test_undecided_queue_shrinks_after_review(served_plain):
     s.close()
     q0 = client.get("/review?tab=undecided").text
     assert quote(answer_id) in q0 and "待判 2" in q0
-    ok = client.post("/api/review", json={"answer_id": answer_id, "item_id": "F1",
+    ok = _post_review(client, "/api/review", json={"answer_id": answer_id, "item_id": "F1",
                                           "value": "对", "reason": "回答明确", "reviewer": "codfish"})
     assert ok.status_code == 200
     q1 = client.get("/review?tab=undecided").text
     assert quote(answer_id) in q1 and "待判 1" in q1 and "待判 2" not in q1
-    ok2 = client.post("/api/review", json={"answer_id": answer_id, "item_id": "X1",
+    ok2 = _post_review(client, "/api/review", json={"answer_id": answer_id, "item_id": "X1",
                                            "value": "未采信", "reason": "明确否定", "reviewer": "codfish"})
     assert ok2.status_code == 200
     q2 = client.get("/review?tab=undecided").text
@@ -424,7 +443,7 @@ def test_mismatch_and_failed_tabs(served):
     s = Store(db)
     a = s.answers()[0]
     s.close()
-    client.post("/api/review", json={"answer_id": a["answer_id"], "item_id": "F1",
+    _post_review(client, "/api/review", json={"answer_id": a["answer_id"], "item_id": "F1",
                                      "value": "对", "reason": "回答明确", "reviewer": "codfish"})
     mm = client.get("/review?tab=mismatch").text
     assert a["qkey"].split("|")[0] in mm and quote(a["answer_id"]) in mm   # 一行一段对话，链接按 answer_id 编码
@@ -440,7 +459,7 @@ def test_queue_spot_ratio_and_operator_filter(served):
     spot = client.get("/review?tab=spot&spot=20").text
     assert "抽检比例" in spot and 'value="20" selected' in spot
 
-    client.post("/api/review", json={"answer_id": a["answer_id"], "item_id": "F1",
+    _post_review(client, "/api/review", json={"answer_id": a["answer_id"], "item_id": "F1",
                                      "value": "对", "reason": "回答明确", "reviewer": "codfish"})
     matched = client.get(f"/review?tab=mismatch&op={quote(op)}").text
     assert quote(a["answer_id"]) in matched
@@ -464,7 +483,7 @@ def test_review_urls_escape_hash(tmp_path):
     assert all("#" in a for a in aids)
     page = client.get(f"/review/{quote(aids[0])}").text
     assert "%23" in page and "data-next=" in page              # 跳过链接已编码
-    ok = client.post("/api/reviews", json={"answer_id": aids[0], "reviewer": "t",
+    ok = _post_review(client, "/api/reviews", json={"answer_id": aids[0], "reviewer": "t",
                                            "entries": [{"item_id": "F1", "value": "对"},
                                                        {"item_id": "X1", "value": "未采信"}]})
     assert ok.status_code == 200
@@ -473,13 +492,176 @@ def test_review_urls_escape_hash(tmp_path):
     assert client.get(nxt).status_code == 200                  # 该 URL 可直接访问
 
 
+def test_review_keeps_chain_and_filtered_batch(served):
+    """另一批次、另一维度和服务默认链都不能混入复核任务。"""
+    _, db, tmp, ops = served
+    chain = load_operator_config(ops).chain_sha
+    other = mk_record(uid="zz-1#0")
+    other["case"].update(id="zz-1", uid="zz-1#0", dim="其他")
+    run = make_run(tmp, "batch", [mk_record(trial=1), mk_record(trial=2), other])
+    assert cli.main(["score", str(run), "--operators", ops, "--db", db]) == 0
+    client = TestClient(create_app(db, operators_path=default_operators_path()))
+    params = dict(tab="all", chain=chain, run_id="batch", dim="错误知识纠正", op="a+b&c", spot=20)
+    queue = client.get("/review", params=params).text
+    links = [unescape(s) for s in re.findall(r'class="rv-cq-title"><a href="([^"]+)"', queue)]
+    expected = {k: [str(v)] for k, v in params.items()}
+    assert len(links) == 2
+    assert parse_qs(urlsplit(links[0]).query) == expected
+    detail = client.get(links[0]).text
+    assert f'data-chain="{chain}"' in detail and '第 1 段，共 2 段' in detail
+    assert detail.count('class="rv-mc"') == 2
+    case_url = unescape(re.search(r'href="([^"]+)">用例详情', detail)[1])
+    case = client.get(case_url).text
+    back = [unescape(s) for s in re.findall(r'href="(/review/[^"]+)"', case)]
+    assert links[0] in back
+    assert '第 1 段，共 2 段' in client.get(links[0]).text
+    assert unescape(re.search('data-next="([^"]+)"', detail)[1]) == links[1]
+    end = client.get(links[1]).text
+    assert 'data-next=""' in end
+    assert unescape(re.search('data-prev="([^"]+)"', end)[1]) == links[0]
+    home = unescape(re.search('class="rv-crumb"><a href="([^"]+)"', end)[1])
+    assert parse_qs(urlsplit(home).query) == expected
+    scope = json.loads(re.search("data-scope='([^']+)'", end)[1])
+    aid = unquote(urlsplit(links[1]).path[len("/review/"):])
+    body = dict(**scope, chain=chain, answer_id=aid, reviewer="test",
+                entries=[dict(item_id="F1", value="部分")])
+    body["revision"] = _revision(end)
+    assert client.post("/api/review/preview", json=body).status_code == 200
+    response = client.post("/api/reviews", json=body)
+    assert response.json()["next"] == links[0]
+    assert client.post("/api/reviews", json={**body, "chain": "absent"}).status_code == 400
+    assert "判定配置不存在" in client.get(links[0].replace(chain, "absent")).text
+
+
+def test_review_rejects_stale_page_and_honors_history(served_plain, tmp_path):
+    from scoring.rules import canonical_sha
+    client, db = served_plain
+    st = Store(db)
+    aid = st.answers()[0]["answer_id"]
+    chain = load_operator_config(default_operators_path())
+    url = "/review/" + quote(aid) + "?tab=all&chain=" + chain.chain_sha
+    page = client.get(url).text
+    body = dict(answer_id=aid, chain=chain.chain_sha, entries=[dict(item_id="F1", value="对")])
+    assert client.post("/api/reviews", json=body).status_code == 409
+    body["revision"] = _revision(page)
+    assert client.post("/api/review/preview", json=body).status_code == 200
+    spec = dist_jsonl(tmp_path, "v2", "新标准内容相反")
+    assert cli.main(["specs", "import", spec, "--db", db]) == 0
+    cli.judge_pending(st, st.pending_rejudge(chain.chain_sha), chain, RULES, RULES_SHA)
+    assert "新标准内容相反" in client.get(url).text
+    for endpoint in ("/api/review/preview", "/api/reviews"):
+        assert client.post(endpoint, json=body).status_code == 409
+    assert client.post("/api/review", json={**body, **body["entries"][0]}).status_code == 409
+    assert not st.reviews_for(aid)
+
+    old = st.rules_rows()[0]["rules"]
+    alt = {**old, "score": {**old["score"], "pass_mark": 75}}
+    sha = canonical_sha(alt)
+    st.register_rules(sha, alt)
+    history = "&snapshot=v1&rules=" + sha
+    queue = client.get("/review?tab=all" + history).text
+    link = unescape(re.search(r'class="rv-cq-title"><a href="([^"]+)"', queue)[1])
+    detail = client.get(link).text
+    assert "历史视图只读" in detail and "未收尾款不应电放" in detail
+    assert "新标准内容相反" not in detail and "data-revision=" not in detail
+    assert 'data-pass-mark="75' in detail and 'id="reviewer"' not in detail
+    assert 'data-revision=' not in client.get(url + "&rules=" + sha).text
+    assert 'data-revision=' not in client.get(url + "&snapshot=v1").text
+    case = client.get(unescape(re.search(r'href="([^"]+)">用例详情', detail)[1])).text
+    assert "未收尾款不应电放" in case and 'id="scoring-editor"' not in case
+    assert "新标准内容相反" not in case and "snapshot=v1" in case
+    assert client.get(url + "&rules=absent").status_code == 404
+    assert client.get(url + "&snapshot=absent").status_code == 404
+    body["revision"] = _revision(client.get(url).text)
+    for override in (dict(rules=sha), dict(snapshot="v1")):
+        assert client.post("/api/reviews", json={**body, **override}).status_code == 409
+    assert st.current_snapshot() == "v2" and not st.reviews_for(aid)
+    st.close()
+
+
+def test_review_binds_answer_and_weights(served_plain):
+    client, db = served_plain
+    st = Store(db)
+    aid = st.answers()[0]["answer_id"]
+    url = "/review/" + quote(aid)
+    body = dict(answer_id=aid, entries=[dict(item_id="F1", value="对")],
+                revision=_revision(client.get(url).text))
+    assert client.post("/api/case/ec-1/temp-weights",
+                       json={"case_id": "ec-1", "action": "save", "weights": {"F1": 60}}).is_success
+    assert client.post("/api/reviews", json=body).status_code == 409
+    body["revision"] = _revision(client.get(url).text)
+    record = json.loads(st.answer(aid)["record_json"])
+    record["turns"][-1]["output"] = "变化后的回答"
+    with st.conn:
+        st.conn.execute("UPDATE answers SET record_json=? WHERE answer_id=?", (json.dumps(record), aid))
+    assert client.post("/api/reviews", json=body).status_code == 409
+    assert not st.reviews_for(aid)
+    st.close()
+
+
+def test_shared_review_updates_other_chain_and_rejects_concurrent_draft(served_plain, tmp_path):
+    client, db = served_plain
+    st = Store(db)
+    path = tmp_path / "other.yaml"
+    path.write_text(OPERATORS_YAML, encoding="utf-8")
+    cfg = load_operator_config(str(path))
+    cli.register_chain(st, cfg)
+    cli.judge_pending(st, st.pending_rejudge(cfg.chain_sha), cfg, RULES, RULES_SHA)
+    aid = st.answers()[0]["answer_id"]
+    url = "/review/" + quote(aid)
+    other = load_operator_config(default_operators_path()).chain_sha
+    stale = _revision(client.get(url + "?chain=" + other).text)
+    body = dict(answer_id=aid, chain=cfg.chain_sha, entries=[
+        dict(item_id="F1", value="对"), dict(item_id="X1", value="未采信")])
+    assert _post_review(client, "/api/reviews", json=body).json()["score"] == 100
+    assert client.post("/api/reviews", json={**body, "chain": other, "revision": stale}).status_code == 409
+    for chain in (cfg.chain_sha, other):
+        rows, _ = st.review_conversations(chain, RULES, RULES_SHA, tab="all")
+        assert (rows[0]["status"], rows[0]["score"]) == ("pass", 100)
+    assert len(st.reviews_for(aid)) == 2
+    assert _post_review(client, "/api/reviews", json=dict(answer_id=aid, chain=other,
+                        total={"score": 55, "reason": "人工总分"})).is_success
+    assert st.conversation_view(aid, cfg.chain_sha, RULES, RULES_SHA)["conclusion"]["score"] == 55
+    st.close()
+
+
+def test_review_history_default_and_explicit_config(served):
+    _, db, _, ops = served
+    history = load_operator_config(ops).chain_sha
+    page = TestClient(create_app(db)).get("/review?tab=all").text
+    assert f'data-chain="{history}"' in page and "历史配置" in page
+    assert re.search(f'<option value="{history}"[^>]* selected>', page)
+    assert 'class="rv-cq-title"' in page
+    configured = load_operator_config(default_operators_path()).chain_sha
+    page = TestClient(create_app(db, operators_path=default_operators_path())).get("/review").text
+    assert f'data-chain="{configured}"' in page
+    assert f'<option selected value="{configured}" data-unregistered>' in page and '未登记' in page
+
+
+def test_review_spot_and_single_result_keep_scope(served):
+    client, db, tmp, ops = served
+    run = make_run(tmp, "single", [mk_record()])
+    assert cli.main(["score", str(run), "--operators", ops, "--db", db]) == 0
+    chain = load_operator_config(ops).chain_sha
+    params = dict(tab="spot", chain=chain, spot=100, run_id="single")
+    page = client.get("/review", params=params).text
+    link = unescape(re.search('class="rv-cq-title"><a href="([^"]+)"', page)[1])
+    aid = unquote(urlsplit(link).path[len("/review/"):])
+    result = _post_review(client, "/api/reviews", json={**params, "answer_id": aid,
+                         "entries": [{"item_id": "F1", "value": "对"}]}).json()
+    target = urlsplit(result["next"])
+    assert target.path == "/review"
+    assert parse_qs(target.query) == {k: [str(v)] for k, v in params.items()}
+    assert "队列为空" in client.get(result["next"]).text
+
+
 def test_submit_total_only(served_plain):
     """P1：只手改人工总分（无条目草稿）也能提交；后端本就支持 entries=[] + total。"""
     client, db = served_plain
     s = Store(db)
     answer_id = s.answers()[0]["answer_id"]
     s.close()
-    ok = client.post("/api/reviews", json={"answer_id": answer_id, "reviewer": "t",
+    ok = _post_review(client, "/api/reviews", json={"answer_id": answer_id, "reviewer": "t",
                                            "entries": [], "total": {"score": 70, "reason": "总体到位"}})
     assert ok.status_code == 200
     j = ok.json()
@@ -492,7 +674,7 @@ def test_review_rejects_score_on_veto_kind(served_plain):
     s = Store(db)
     answer_id = s.answers()[0]["answer_id"]
     s.close()
-    bad = client.post("/api/reviews", json={"answer_id": answer_id, "reviewer": "t",
+    bad = _post_review(client, "/api/reviews", json={"answer_id": answer_id, "reviewer": "t",
                                             "entries": [{"item_id": "X1", "value": "未采信", "score": 50}]})
     assert bad.status_code == 400 and "不能带分数" in bad.json()["error"]
 
@@ -504,7 +686,7 @@ def test_review_page_keeps_saved_human_values(served_plain):
     s = Store(db)
     answer_id = s.answers()[0]["answer_id"]
     s.close()
-    ok = client.post("/api/reviews", json={"answer_id": answer_id, "reviewer": "焦老师",
+    ok = _post_review(client, "/api/reviews", json={"answer_id": answer_id, "reviewer": "焦老师",
                                            "entries": [{"item_id": "F1", "value": "部分", "score": 30,
                                                         "reason": "只答了一半"}]})
     assert ok.status_code == 200
@@ -625,7 +807,7 @@ def test_judging_page(served):
     answers = [a["answer_id"] for a in s.answers()]
     s.close()
     for aid in answers:                                     # 同一算子两条改判 → 分母 > 1
-        client.post("/api/review", json={"answer_id": aid, "item_id": "F1",
+        _post_review(client, "/api/review", json={"answer_id": aid, "item_id": "F1",
                                          "value": "未提及", "reason": "r", "reviewer": "codfish"})
     r = client.get("/judging")
     assert r.status_code == 200
@@ -705,6 +887,20 @@ def _build_big_db(db_path, n_q=1000, n_per=10):
     return chain, rules_sha
 
 
+def test_cases_pager_keeps_chain_and_filters(tmp_path):
+    db = tmp_path / "pager.db"
+    _build_big_db(db, n_q=51, n_per=1)
+    st = Store(db)
+    st.register_chain("selected", "备选配置", [])
+    st.close()
+    client = TestClient(create_app(str(db)))
+    filters = dict(chain="selected", dim="知识召回", topic="t", sort="score", rules=RULES_SHA)
+    page = client.get("/", params=filters).text
+    url = unescape(re.search('href="([^"]+)">下一页', page)[1])
+    assert parse_qs(urlsplit(url).query) == {k: [v] for k, v in dict(filters, page="1").items()}
+    assert 'data-chain="selected"' in client.get(url).text
+
+
 def test_synthetic_scale_performance(tmp_path):
     """1 万答案 / 10 万判定（含未决/失败/改判分布）：全部页面响应 < 1s 且有数据。"""
     db_path = tmp_path / "big.db"
@@ -736,6 +932,7 @@ def test_synthetic_scale_performance(tmp_path):
     # 提交接口 < 1s：追加 + 同事务重算 + 下一段定位（免全量 record 解析）
     t0 = time.time()
     r = client.post("/api/reviews", json={"answer_id": "big/case0#0-natural-t1", "reviewer": "t",
+                                          "revision": _revision(rp),
                                           "entries": [{"item_id": "F1", "value": "对"}]})
     elapsed = time.time() - t0
     assert r.status_code == 200 and elapsed < 1.0, f"提交响应 {elapsed:.2f}s 超过 1s"

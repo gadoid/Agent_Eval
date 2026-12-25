@@ -9,6 +9,7 @@
 
   var ANSWER_ID = body.dataset.answer;
   var CHAIN = body.dataset.chain || '';
+  var SCOPE = JSON.parse(body.dataset.scope || '{}');
   var PASS = parseFloat(body.dataset.passMark || 60);
   var NEXT_URL = body.dataset.next || '';
   var PREV_URL = body.dataset.prev || '';
@@ -157,21 +158,20 @@
     timer = setTimeout(function () {
       fetch(body.dataset.previewUrl, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ answer_id: ANSWER_ID, chain: CHAIN, entries: entries(),
+        body: JSON.stringify({ answer_id: ANSWER_ID, chain: CHAIN, revision: body.dataset.revision, entries: entries(),
                                total: DRAFT['@total'] || null })
       }).then(function (r) { return r.json(); }).then(function (c) {
-        if (c.error) return;
+        if (c.error) { banner(c.error); return; }
+        if (bannerEl) { bannerEl.remove(); bannerEl = null; }
         lastPreview = c; renderConcl(c); renderTotal(c);
       }).catch(function () {});
     }, 250);
   }
   function submit() {
-    var reviewer = localStorage.getItem('rv-reviewer') || '';
-    var who = prompt2();
-    if (who === null) return;
+    var reviewer = $('#reviewer').value.trim();
     fetch(body.dataset.submitUrl, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ answer_id: ANSWER_ID, chain: CHAIN, tab: body.dataset.tab || '',
+      body: JSON.stringify({ ...SCOPE, answer_id: ANSWER_ID, chain: CHAIN, revision: body.dataset.revision, tab: body.dataset.tab || '',
                              entries: entries(),
                              total: DRAFT['@total'] || null, reviewer: reviewer })
     }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
@@ -181,15 +181,10 @@
         location.href = res.j.next || NEXT_URL || '/review';
       }).catch(function () { banner('提交失败：网络错误'); });
   }
-  function prompt2() {
-    var el = $('#reviewer');
-    if (el) { localStorage.setItem('rv-reviewer', el.value.trim() || ''); }
-    return true;
-  }
   var bannerEl = null;
   function banner(msg) {
     if (!bannerEl) { bannerEl = document.createElement('div'); bannerEl.className = 'rv-notice'; bannerEl.dataset.tone = 'error'; $('#concl').after(bannerEl); }
-    bannerEl.innerHTML = '<b>提交失败</b><span>' + msg + '</span><span>草稿已保留</span>';
+    bannerEl.textContent = msg + '。草稿已保留在本页。';
   }
 
   // ---------------- 草稿与行状态
@@ -275,6 +270,7 @@
     });
   });
   document.addEventListener('keydown', function (ev) {
+    if (document.getElementById('settings').open) return;
     var t = ev.target;
     if ((t.tagName === 'INPUT' && t.type !== 'radio') || t.tagName === 'SELECT') {
       if (ev.key === 'Escape') t.blur();
@@ -299,11 +295,6 @@
   window.addEventListener('beforeunload', function (ev) {
     if (nDraft() > 0 || DRAFT['@total']) { ev.preventDefault(); ev.returnValue = ''; }
   });
-  var rev = $('#reviewer');
-  if (rev) {
-    rev.value = localStorage.getItem('rv-reviewer') || '';
-    rev.addEventListener('change', function () { localStorage.setItem('rv-reviewer', rev.value.trim()); });
-  }
   var init = null;
   try { init = JSON.parse(body.dataset.concl || 'null'); } catch (e) {}
   ITEMS.forEach(function (it) { if (it.initial.reason) WHY[it.id] = it.initial.reason; });

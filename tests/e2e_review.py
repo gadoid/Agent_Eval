@@ -16,7 +16,7 @@ import sys
 import time
 import urllib.request
 from pathlib import Path
-from urllib.parse import quote, unquote
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 import pytest
 
@@ -49,6 +49,9 @@ def _seed(tmp: Path) -> tuple[str, str, list[str]]:
     run_dir = make_run(tmp, "run", records, run_id="e2e")
     assert cli.main(["specs", "import", str(spec), "--db", db]) == 0
     assert cli.main(["score", str(run_dir), "--db", db]) == 0
+    store = Store(db)
+    store.register_chain("alternate", "其他配置", [])
+    store.close()
     return db, str(run_dir), ["ec-1#0", "ec-2#0"]
 
 
@@ -97,12 +100,32 @@ def test_review_keyboard_submit_and_next(server, browser):
     page.on("pageerror", lambda e: errors.append(str(e)))
 
     # 队列 → 第一段
-    page.goto(base + "/review?tab=undecided")
+    page.goto(base + "/review?tab=undecided&run_id=e2e&dim=" + quote("错误知识纠正"))
+    original = page.locator("#chain-select").input_value()
+    for chain in ("alternate", original):
+        page.locator("#settings-open").click()
+        before = page.url
+        page.locator("#chain-select").select_option(chain)
+        assert page.url == before
+        page.locator("#settings-apply").click()
+        page.wait_for_url(lambda u: parse_qs(urlsplit(u).query).get("chain") == [chain])
+        assert page.locator("#chain-select").get_attribute("data-chain") == chain
+    page.evaluate("localStorage.setItem('rv-reviewer', 'old-tester')")
+    page.reload()
+    assert page.locator("#reviewer").input_value() == "old-tester"
+    page.locator("#settings-open").click()
+    page.locator("#reviewer").fill("new-tester")
+    page.locator("#settings-apply").click()
+    assert page.locator("[data-reviewer-label]").inner_text() == "new-tester"
     first = page.locator('.rv-cq a[href^="/review/"]').first
     href = first.get_attribute("href")
-    page.goto(base + href)
+    first.click()
     page.wait_for_selector(".rv-row")
+    assert page.locator("#reviewer").input_value() == "new-tester"
     aid = href.split("/review/")[1].split("?")[0]
+    scope = parse_qs(urlsplit(href).query)
+    assert scope["run_id"] == ["e2e"] and scope["dim"] == ["错误知识纠正"]
+    assert scope["chain"] == [page.locator("main").get_attribute("data-chain")]
     assert quote(uids[0], safe="") in aid and page.locator(".rv-row").count() == 2
 
     # 键盘逐行：禁止事实按 2（未采信），必要事实按 1（对），J 换行
@@ -117,10 +140,31 @@ def test_review_keyboard_submit_and_next(server, browser):
     page.wait_for_function("document.querySelector('#concl').textContent.includes('通过')")
     assert "100" in page.locator("#total").text_content()
 
+    # 设置面板内禁用评分快捷键。取消视角切换或只改外观，草稿均保留。
+    before = page.url
+    page.locator("#settings-open").click()
+    page.locator("#reviewer").fill("cancelled")
+    page.locator("#snapshot-select").select_option("v1")
+    assert "只读" in page.locator("#settings-mode").inner_text()
+    page.locator('[data-theme-opt="dark"]').click()
+    page.keyboard.press("Control+Enter")
+    assert page.locator("#settings").is_visible()
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#settings", state="hidden")
+    assert page.locator("html").get_attribute("data-theme") is None
+    assert page.locator("#reviewer").input_value() == "new-tester"
+    page.locator("#settings-open").click()
+    assert page.locator("#snapshot-select").input_value() == "__current__"
+    page.locator('[data-theme-opt="dark"]').click()
+    page.locator("#settings-apply").click()
+    assert page.locator("html").get_attribute("data-theme") == "dark"
+    assert page.url == before and "预览" in page.locator("#concl").text_content()
+
     # 提交并跳到下一段
     page.keyboard.press("Control+Enter")
     page.wait_for_url(lambda u: "/review/" in u and aid not in u, timeout=10000)
     assert quote(uids[1], safe="") in page.url
+    assert parse_qs(urlsplit(page.url).query) == scope
     page.wait_for_selector(".rv-row")
 
     # 结论已落库：重新打开第一段，人工通过 + 100 分
@@ -132,7 +176,19 @@ def test_review_keyboard_submit_and_next(server, browser):
     row = store.conn.execute(
         "SELECT status, score FROM conclusions WHERE answer_id=? ORDER BY rowid DESC LIMIT 1",
         (unquote(aid),)).fetchone()
+    assert {r["reviewer"] for r in store.reviews_for(unquote(aid))} == {"new-tester"}
     store.close()
     assert row is not None and row["status"] == "pass" and row["score"] == 100
+    # 返回当前标准只切换快照与规则，保留显式选择的判定配置与原队列。
+    page.locator("#settings-open").click()
+    page.locator("#snapshot-select").select_option("v1")
+    page.locator("#settings-apply").click()
+    page.wait_for_url(lambda u: parse_qs(urlsplit(u).query).get("snapshot") == ["v1"])
+    assert not page.locator("#submit").count()
+    page.locator("#settings-open").click()
+    page.locator("#settings-default").click()
+    page.locator("#settings-apply").click()
+    page.wait_for_url(lambda u: parse_qs(urlsplit(u).query) == scope)
+    assert page.locator("#submit").is_visible()
     assert not errors, errors
     page.close()

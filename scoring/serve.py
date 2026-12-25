@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import quote, urlencode
 
-from fastapi import FastAPI, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -146,10 +146,63 @@ class EntryIn(BaseModel):
     reason: str = ""
 
 
-class ReviewBatchIn(BaseModel):
+REVIEW_PAGE_SIZE = 20
+
+
+class ReviewScope(BaseModel):
+    """列表、详情和提交共用的队列条件。只允许这些字段进入导航链接。"""
+    tab: str | None = "undecided"
+    run_id: str = ""
+    dim: str = ""
+    op: str = ""
+    spot: int = 10
+    page: int = 0
+    snapshot: str = ""
+    rules: str = ""
+
+    def model_post_init(self, __context):
+        if self.tab not in TAB_LABELS:
+            self.tab = "undecided"
+        if self.spot not in (10, 20, 100):
+            self.spot = 10
+        self.page = max(0, self.page)
+
+    def filters(self):
+        return dict(tab=self.tab, run_id=self.run_id or None, dim=self.dim or None,
+                    operator=self.op or None, spot_ratio=self.spot / 100, snapshot=self.snapshot or None)
+
+    def params(self, chain):
+        params = {"tab": self.tab, "chain": chain}
+        if self.snapshot:
+            params["snapshot"] = self.snapshot
+        if self.rules:
+            params["rules"] = self.rules
+        if self.run_id:
+            params["run_id"] = self.run_id
+        if self.dim:
+            params["dim"] = self.dim
+        if self.op:
+            params["op"] = self.op
+        if self.tab == "spot" or self.spot != 10:
+            params["spot"] = self.spot
+        return params
+
+    def case_params(self, chain):
+        return {**self.params(chain), **({"page": self.page} if self.page else {})}
+
+    def url(self, chain, answer_id=None, *, page=None):
+        params = self.params(chain)
+        number = self.page if page is None else page
+        if number:
+            params["page"] = number
+        path = "/review/" + quote(answer_id, safe="/") if answer_id else "/review"
+        return path + "?" + urlencode(params)
+
+
+class ReviewBatchIn(ReviewScope):
+    revision: str = ""
     answer_id: str
     chain: str | None = None
-    tab: str | None = None
     entries: list[EntryIn] = []
     total: dict | None = None
     reviewer: str = ""
@@ -558,6 +611,14 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
     store.register_rules(rules_sha, rules_record(rules))
     cfg = load_operator_config(operators_path or default_operators_path())
     default_chain = cfg.chain_sha
+    # 旧库中可能只有历史判定。仅在未指定算子配置、默认链未登记时选取已有结果。
+    if operators_path is None and not any(c["chain_sha"] == default_chain for c in store.chains()):
+        latest = store.conn.execute(
+            "SELECT chain_sha FROM chains c WHERE EXISTS "
+            "(SELECT 1 FROM verdicts v WHERE v.chain_sha = c.chain_sha) "
+            "ORDER BY created_at DESC, chain_sha DESC LIMIT 1").fetchone()
+        if latest:
+            default_chain = latest["chain_sha"]
     templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
     templates.env.filters["md"] = md_filter
     templates.env.filters["vcls"] = tone_filter
@@ -575,17 +636,18 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
     def snapshot_of(request: Request) -> str | None:
         """请求所用快照（doc/15 §1.1）：URL ?snapshot= 优先，否则当前快照。"""
         s = request.query_params.get("snapshot")
-        if s and store.snapshot(s):
-            return s
-        return None                        # None = 当前（answer_view_rows 内解析）
+        if s and not store.snapshot(s):
+            raise HTTPException(404, "评测快照不存在")
+        return s or None
 
     def rules_state(request: Request) -> tuple[Rules, str]:
         """请求所用计分规则：URL ?rules= 选库内版本，否则启动加载的当前规则。"""
         rs = request.query_params.get("rules")
-        if rs:
+        if rs and rs != rules_sha:
             for row in store.rules_rows():
                 if row["rules_sha"] == rs:
                     return rules_from_dict(row["rules"]), row["rules_sha"]
+            raise HTTPException(404, "计分规则不存在")
         return rules, rules_sha
 
     def method_of(snapshot: str | None) -> Method:
@@ -604,6 +666,9 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
         """取数口（doc/15 §3.2 C5）：默认只取正式会话（诊断 run 不进分数）；
         diagnostic=True 时只取诊断会话（对比页诊断视图）。"""
         chain = chain_of(request) if isinstance(request, Request) else request
+        if isinstance(request, Request):
+            snapshot = snapshot or snapshot_of(request)
+            r_sha = r_sha or rules_state(request)[1]
         rs = store.answer_view_rows(chain, r_sha or rules_sha, with_records=with_records,
                                     snapshot=snapshot)
         if diagnostic is None:
@@ -612,17 +677,20 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
             return [r for r in rs if r.get("diagnostic")]
         return [r for r in rs if not r.get("diagnostic")]
 
-    def nav_count(chain: str) -> int:
+    def nav_count(chain: str, snapshot: str | None, selected_sha: str) -> int:
         """侧栏「复核」计数 = 结论待定的对话数（轻量 SQL，不做条目级扫描）。"""
-        if _nav_cache.get("chain") != chain:
+        key = (chain, snapshot, selected_sha, store.conn.total_changes,
+               store.conn.execute("PRAGMA data_version").fetchone()[0])
+        if _nav_cache.get("key") != key:
+            source, args = store.question_source(snapshot)
             n = store.conn.execute(
                 "SELECT COUNT(*) FROM conclusions c JOIN answers a ON a.answer_id = c.answer_id"
-                " JOIN questions q ON q.qkey = a.qkey"
+                f" JOIN {source} q ON q.qkey = a.qkey"
                 " WHERE q.current_standard_fp = c.standard_fp AND c.chain_sha = ? AND c.rules_sha = ?"
                 " AND c.scoring_fp = q.current_scoring_fp"
                 " AND c.status IN ('undecided', 'error')",
-                (chain, rules_sha)).fetchone()[0]
-            _nav_cache.update({"chain": chain, "n": n})
+                (*args, chain, selected_sha)).fetchone()[0]
+            _nav_cache.update({"key": key, "n": n})
         return _nav_cache["n"]
 
     def needs_rescore() -> bool:
@@ -645,13 +713,28 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
 
     def render(request: Request, name: str, **ctx):
         chain = chain_of(request)
-        snap = snapshot_of(request) or store.current_snapshot()
+        chains = store.chains()
+        selected = snapshot_of(request)
+        current = store.current_snapshot()
+        snap = selected or current
+        selected_rules, selected_sha = rules_state(request)
+        readonly = bool(selected or selected_sha != rules_sha)
+        scope = ReviewScope(snapshot=selected or "", rules=request.query_params.get("rules", ""))
+        view_params = scope.params(chain)
+        del view_params["tab"]
+        query = urlencode(view_params)
         return templates.TemplateResponse(request=request, name=name, context={
             "db_path": str(store.path), "chain_sha": chain, "chain_short": chain[:8],
-            "chains": store.chains(), "nav_count": nav_count(chain),
-            "needs_rescore": needs_rescore(), "stale_runs": stale_runs(),
-            "rules": rules, "rules_sha": rules_sha, "rules_short": rules_sha[:8],
-            "rules_rows": store.rules_rows(), "pass_mark": rules.score.pass_mark,
+            "chains": chains, "nav_count": nav_count(chain, selected, selected_sha),
+            "chain_registered": any(c["chain_sha"] == chain for c in chains),
+            "history_default": chain == default_chain and default_chain != cfg.chain_sha,
+            "chain_query": query, "view_params": view_params,
+            "chain_suffix": "?" + query if len(view_params) > 1 or request.query_params.get("chain") else "",
+            "review_home": scope.url(chain), "readonly": readonly, "current_snapshot": current,
+            "selected_snapshot": selected, "active_rules_sha": rules_sha,
+            "needs_rescore": not readonly and needs_rescore(), "stale_runs": stale_runs(),
+            "rules": selected_rules, "rules_sha": selected_sha, "rules_short": selected_sha[:8],
+            "rules_rows": store.rules_rows(), "pass_mark": selected_rules.score.pass_mark,
             "snapshot": snap, "snapshots": store.snapshots(),
             "snapshot_method": method_of(snap),
             "tab_labels": TAB_LABELS, "axis_labels": AXIS_LABELS, **ctx})
@@ -661,13 +744,14 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
     async def cases(request: Request, dim: str = "", topic: str = "",
                     granularity: str = "", sort: str = "pending", flag_only: str = "",
                     tag: str = "", page: int = 0):
-        all_rows = rows(request, snapshot=snapshot_of(request))
+        rules, _ = rules_state(request)
+        all_rows = rows(request)
         summary = views.score_summary(all_rows, rules, method_of(snapshot_of(request)))
         known_dims = {r["dim"] for r in all_rows if r["dim"]}
         comp = views.composite(summary["dims"], rules, known_dims=known_dims)
         stats = views.question_stats(all_rows)
         # 用例清单跟随当前快照：specs import 会激活本版、停用历史版，未激活的是旧版残留
-        qs = store.questions(active=True)
+        qs = store.questions(active=True, snapshot=snapshot_of(request))
         md_titles = _all_case_titles()
         all_tags = sorted({t for q in qs for t in json.loads(q["tags_json"] or "[]")})
         by_case: dict[str, list] = {}
@@ -714,7 +798,10 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
         size = 50
         total = len(table)
         page = max(0, min(page, (max(total, 1) - 1) // size))
-        return render(request, "cases.html", summary=summary,
+        filters = {k: v for k, v in request.query_params.items()
+                   if k in {"dim", "topic", "granularity", "sort", "flag_only", "tag", "snapshot", "rules"}}
+        filters["chain"] = chain_of(request)
+        return render(request, "cases.html", summary=summary, pager_base="/?" + urlencode(filters) + "&",
                       composite=comp, known_dims=sorted(known_dims),
                       table=table[page * size:(page + 1) * size], total=total, page=page,
                       pages=max(1, (total + size - 1) // size),
@@ -728,6 +815,7 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
     # ---------------- 配置管理页（被测配置；执行记录在 /runs）
     @app.get("/configs")
     async def configs_page(request: Request):
+        rules, _ = rules_state(request)
         rs = rows(request)
         known_dims = {r["dim"] for r in rs if r["dim"]}
         groups: dict[str, list] = {}
@@ -747,7 +835,7 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
                       for r in [subj_rows.get(r0["run_id"])] if r and r0.get("subject_incomplete")}
         table = []
         for fp, grp in groups.items():
-            summary = views.score_summary(grp, rules)
+            summary = views.score_summary(grp, rules, method_of(snapshot_of(request)))
             comp = views.composite(summary["dims"], rules, known_dims=known_dims)
             table.append({
                 "subject_fp": fp, "label": subject_label(fp, grp),
@@ -827,16 +915,27 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
 
     # ---------------- 用例详情
     @app.get("/case/{case_id}")
-    async def case_detail(request: Request, case_id: str, axis: str = "subject", standard_fp: str = "",
+    async def case_detail(request: Request, case_id: str, scope: Annotated[ReviewScope, Depends()],
+                          axis: str = "subject", standard_fp: str = "",
                           variant: str = "", saved: str = "",
                           pair: Annotated[list[str], Query()] = []):
-        members = [q for q in store.questions() if (q["case_id"] or q["uid"]) == case_id]
+        rules, rules_sha = rules_state(request)
+        chain = chain_of(request)
+        members = [q for q in store.questions(snapshot=snapshot_of(request))
+                   if (q["case_id"] or q["uid"]) == case_id]
         if not members:
             return render(request, "error.html", message=f"未知用例：{case_id}")
         members.sort(key=lambda q: (q["variant_index"] or 0, q["uid"]))
         seed = members[0]
-        cur = store.current_spec(seed["qkey"])
-        fp = standard_fp or (cur[0] if cur else None)
+        fp = seed["current_standard_fp"]
+        if standard_fp and standard_fp != fp:
+            version = store.conn.execute(
+                "SELECT evalset_version FROM spec_versions WHERE qkey=? AND standard_fp=?"
+                " ORDER BY imported_at DESC LIMIT 1", (seed["qkey"], standard_fp)).fetchone()
+            if not version or scope.snapshot:
+                raise HTTPException(404, "所选快照与用例标准不匹配")
+            return RedirectResponse(str(request.url.remove_query_params("standard_fp")
+                                        .include_query_params(snapshot=version[0])))
         spec = store.spec_of(seed["qkey"], fp) if fp else {}
         # 展示层元数据（title/source/owner）：旧 spec 行按指纹不可变、不带这些新键，
         # 从 md frontmatter 补（md 是唯一数据源；不改动判内容）
@@ -876,8 +975,7 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
             by_uid.setdefault(c["r"]["uid"], []).append(c)
         variant_cards = []
         for q in members:
-            cur_v = store.current_spec(q["qkey"])
-            vspec = cur_v[1] if cur_v else {}
+            vspec = store.spec_of(q["qkey"], q["current_standard_fp"]) or {}
             rows_v = by_uid.get(q["uid"], [])
             scores = [c["concl"].get("score") for c in rows_v
                       if c["concl"].get("score") is not None]
@@ -966,7 +1064,10 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
                                  "use": row["use"], "default_use": row["default_use"],
                                  "weight": row["weight"], "note": row["node_hint"]})
         return render(request, "case.html", case_id=case_id, members=members, seed=seed, spec=spec,
-                      current_bindings=current_bindings,
+                      current_bindings=current_bindings, review_home=scope.url(chain),
+                      review_url=lambda aid: scope.url(chain, aid), case_params=scope.case_params(chain),
+                      case_query=urlencode(scope.case_params(chain)),
+                      history_query=lambda version: urlencode({**scope.case_params(chain), "snapshot": version}),
                       standard_fp=fp or "", history=history, convs=convs, axis=axis,
                       axis_values=axis_values,
                       tags=json.loads(seed["tags_json"] or "[]"),
@@ -986,65 +1087,78 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
                       summary_dim=(spec.get("dim") or "?"))
 
     # ---------------- 复核队列
+    def review_ids(scope: ReviewScope, chain: str, rules: Rules, rules_sha: str) -> list[str]:
+        convs, _ = store.review_conversations(chain, rules, rules_sha, **scope.filters(),
+                                              size=10 ** 6, first_input=False)
+        return [c["answer_id"] for c in convs]
+
     @app.get("/review")
-    async def review_queue(request: Request, tab: str = "undecided", run_id: str = "",
-                           dim: str = "", op: str = "", spot: int = 10, page: int = 0):
-        if tab not in TAB_LABELS:
-            tab = "undecided"
-        spot = spot if spot in (10, 20, 100) else 10
+    async def review_queue(request: Request, scope: Annotated[ReviewScope, Query()]):
         chain = chain_of(request)
-        convs, meta = store.review_conversations(chain, rules, rules_sha, tab=tab,
-                                                 run_id=run_id or None, dim=dim or None,
-                                                 spot_ratio=spot / 100, operator=op or None, page=page,
-                                                 first_input=(tab == "undecided"))
+        if request.query_params.get("chain") not in (None, "", chain):
+            return render(request, "error.html", message="判定配置不存在，请重新选择复核队列")
+        rules, selected_sha = rules_state(request)
+        convs, meta = store.review_conversations(chain, rules, selected_sha, **scope.filters(),
+                                                 page=scope.page, size=REVIEW_PAGE_SIZE,
+                                                 first_input=scope.tab == "undecided")
         operators = [r[0] for r in store.conn.execute(
             "SELECT DISTINCT operator FROM verdicts WHERE chain_sha=? AND operator IS NOT NULL"
             " ORDER BY operator", (chain,))]
-        keep = {"run_id": run_id, "dim": dim, "op": op, **({"spot": spot} if tab == "spot" else {})}
-        labels = store.run_labels()
-        return render(request, "review_queue.html", tab=tab, convs=convs, meta=meta,
-                      run_ids=[r["run_id"] for r in store.runs()], run_labels=labels,
-                      dims=sorted({q["dim"] for q in store.questions() if q["dim"]}),
-                      operators=operators, q_run=run_id, q_dim=dim, q_op=op, spot=spot,
-                      queue_url=lambda t: "/review?" + urlencode({**keep, "tab": t}),
-                      pager_base="/review?" + urlencode({**keep, "tab": tab}) + "&",
-                      page=meta["page"],
-                      pages=max(1, (meta["total"] + 19) // 20),
-                      pending_rejudge=len(store.pending_rejudge(chain)))
+        params = scope.params(chain)
+
+        def queue_url(tab):
+            return "/review?" + urlencode({**params, "tab": tab})
+
+        return render(request, "review_queue.html", tab=scope.tab, convs=convs, meta=meta,
+                      run_ids=[r["run_id"] for r in store.runs()], run_labels=store.run_labels(),
+                      dims=sorted({q["dim"] for q in store.questions(snapshot=snapshot_of(request)) if q["dim"]}),
+                      operators=operators, q_run=scope.run_id, q_dim=scope.dim, q_op=scope.op,
+                      spot=scope.spot, queue_url=queue_url,
+                      detail_url=lambda aid: scope.url(chain, aid, page=meta["page"]),
+                      review_home=scope.url(chain, page=meta["page"]),
+                      pager_base=queue_url(scope.tab) + "&", page=meta["page"],
+                      pages=max(1, (meta["total"] + REVIEW_PAGE_SIZE - 1) // REVIEW_PAGE_SIZE),
+                      pending_rejudge=0 if scope.snapshot or selected_sha != rules_sha else len(store.pending_rejudge(chain)))
 
     # ---------------- 复核页
     @app.get("/review/{answer_id:path}")
-    async def review_page(request: Request, answer_id: str, tab: str = "undecided",
-                          op: str = "", spot: int = 10):
+    async def review_page(request: Request, answer_id: str, scope: Annotated[ReviewScope, Query()]):
         chain = chain_of(request)
+        if request.query_params.get("chain") not in (None, "", chain):
+            return render(request, "error.html", message="判定配置不存在，请重新选择复核队列")
         try:
-            v = store.conversation_view(answer_id, chain, rules, rules_sha)
+            selected_rules, selected_sha = rules_state(request)
+            revision = ""
+            with store.review_session():
+                fp = None
+                if snapshot_of(request):
+                    selected = store.conn.execute(
+                        "SELECT sv.standard_fp FROM answers a JOIN spec_versions sv USING(qkey)"
+                        " WHERE a.answer_id=? AND sv.evalset_version=?", (answer_id, scope.snapshot)).fetchone()
+                    if not selected:
+                        raise StoreError("所选快照中没有这道题，请返回队列重新选择")
+                    fp = selected[0]
+                elif selected_sha == rules_sha:
+                    fp, revision = store.review_revision(answer_id, chain, selected_sha)
+                v = store.conversation_view(answer_id, chain, selected_rules, selected_sha, fp)
         except StoreError as e:
             return render(request, "error.html", message=str(e))
-        if tab not in TAB_LABELS:
-            tab = "undecided"
-        spot = spot if spot in (10, 20, 100) else 10
-        convs, _ = store.review_conversations(chain, rules, rules_sha, tab=tab, size=10 ** 6,
-                                              spot_ratio=spot / 100, operator=op or None,
-                                              first_input=False)
-        ids = [c["answer_id"] for c in convs]
-        extra = urlencode({**({"op": op} if op else {}), **({"spot": spot} if tab == "spot" else {})})
-        suffix = f"&{extra}" if extra else ""
+        ids = review_ids(scope, chain, selected_rules, selected_sha)
         prev_url = next_url = ""
+        pos = 0
         if answer_id in ids:
             i = ids.index(answer_id)
-            # uid 带 #（如 ec-0201#0），拼 URL 必须转义，否则被浏览器当锚点截断
-            prev_url = f"/review/{quote(ids[i - 1], safe='/')}?tab={tab}{suffix}" if i > 0 else ""
-            next_url = f"/review/{quote(ids[i + 1], safe='/')}?tab={tab}{suffix}" if i + 1 < len(ids) else ""
-            pos, total = i + 1, len(ids)
-        else:
-            pos, total = 0, 0
-        m = rules.score.map
-        return render(request, "review.html", v=v, tab=tab, pos=pos, total_q=total,
-                      prev_url=prev_url, next_url=next_url, score_map=m,
-                      extra_qs=extra,
+            pos = i + 1
+            scope.page = i // REVIEW_PAGE_SIZE
+            if i:
+                prev_url = scope.url(chain, ids[i - 1], page=(i - 1) // REVIEW_PAGE_SIZE)
+            if pos < len(ids):
+                next_url = scope.url(chain, ids[pos], page=pos // REVIEW_PAGE_SIZE)
+        return render(request, "review.html", v=v, tab=scope.tab, pos=pos, total_q=len(ids),
+                      review_home=scope.url(chain), queue_scope=scope.model_dump(),
+                      case_query=urlencode({**scope.case_params(chain), "variant": v["uid"]}),
+                      revision=revision, prev_url=prev_url, next_url=next_url, score_map=selected_rules.score.map,
                       scales={k: list(v_) for k, v_ in SCALES.items()},
-                      pass_mark=rules.score.pass_mark,
                       detail=(v["conclusion"] or {}).get("detail") or {})
 
     # ---------------- 结果对比
@@ -1052,6 +1166,7 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
     async def compare(request: Request, axis: str = "subject", base: str = "", target: str = "",
                       any: str = "", fix: str = "", factors: str = "", run: str = "",
                       std_a: str = "", std_b: str = ""):
+        rules, rules_sha = rules_state(request)
         rep = error = shap = diff = None
         shap_note = shap_names = shap_n = None
         std_rep = None
@@ -1158,7 +1273,7 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
                     shap_note = f"总差异无法自动分摊：{e}"
             else:
                 shap_note = "同时变化的组件超出可分摊范围（分摊只支持比较属性里的 2–3 个组件）。"
-        diag_n = sum(1 for r in store.answer_view_rows(chain_of(request), rules_sha)
+        diag_n = sum(1 for r in store.answer_view_rows(chain_of(request), rules_sha, snapshot=snapshot_of(request))
                      if r.get("diagnostic"))
         # 放开属性的候选：去掉已自动放行的（含轴本身）、采样标识（默认不限）、
         # 不可比的 skills_mode——列出来只会诱导无效输入
@@ -1202,12 +1317,16 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
     @app.get("/judging")
     async def judging(request: Request):
         chain = chain_of(request)
-        agree = views.judge_agreement(store, chain, rules)
+        rules, _ = rules_state(request)
+        agree = views.judge_agreement(store, chain, rules, snapshot_of(request))
         rs = rows(request)
         uid_of = {r["answer_id"]: r["uid"] for r in rs}
         voided = []
-        for a_id in (r["answer_id"] for r in store.conn.execute("SELECT DISTINCT answer_id FROM reviews")):
-            for v in store.voided_reviews(a_id):
+        standards = {r["answer_id"]: r["current_standard_fp"] for r in rs}
+        for a_id, in store.conn.execute("SELECT DISTINCT answer_id FROM reviews"):
+            if a_id not in standards:
+                continue
+            for v in store.voided_reviews(a_id, standards[a_id]):
                 voided.append({**v, "uid": uid_of.get(a_id, "?")})
         # 人工会话分与自动分差 > 20 的对话（§5.6）
         big_gap = []
@@ -1220,7 +1339,7 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
                                     "human": r["c_score"], "auto": detail["auto_score"], "gap": round(gap, 1)})
         big_gap.sort(key=lambda x: -x["gap"])
         return render(request, "judging.html", agree=agree, voided=voided[:100], big_gap=big_gap[:20],
-                      chains=store.chains(), rules_sha=rules_sha[:8])
+                      chains=store.chains())
 
     # ---------------- 配置详情（三件套可查：内容 + 差异，doc/15 §4 配置可解释）
     @app.get("/detail/rules/{sha}")
@@ -1273,20 +1392,31 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
                       is_current=(version == store.current_snapshot()))
 
     # ---------------- 接口（§9）
+    class ReviewConflict(Exception):
+        pass
+
+    @app.exception_handler(ReviewConflict)
+    async def review_conflict(request: Request, exc: ReviewConflict):
+        return JSONResponse({"error": str(exc)}, status_code=409)
+
     def _batch_target(body: ReviewBatchIn) -> tuple[str, str]:
-        a = store.answer(body.answer_id)
-        if a is None:
-            raise StoreError("答案不存在")
-        cur = store.current_spec(a["qkey"])
-        fp = cur[0] if cur else a["judge_fp_at_run"]
-        return body.chain or default_chain, fp
+        chain = body.chain or default_chain
+        if chain != default_chain and not any(c["chain_sha"] == chain for c in store.chains()):
+            raise StoreError("判定配置不存在，请返回队列重新选择")
+        if body.snapshot or (body.rules and body.rules != rules_sha):
+            raise ReviewConflict("历史视图只读，请切回当前快照和计分规则")
+        fp, revision = store.review_revision(body.answer_id, chain, rules_sha)
+        if not body.revision or body.revision != revision:
+            raise ReviewConflict("页面版本缺失或评审依据已变化，请先复制草稿，再刷新页面核对")
+        return chain, fp
 
     @app.post("/api/review/preview")
     async def review_preview(body: ReviewBatchIn):
         try:
-            chain, fp = _batch_target(body)
-            v = store.preview_conclusion(body.answer_id,
-                                         [e.model_dump() for e in body.entries], body.total, fp, chain, rules)
+            with store.review_session():
+                chain, fp = _batch_target(body)
+                v = store.preview_conclusion(body.answer_id, [e.model_dump() for e in body.entries],
+                                             body.total, fp, chain, rules)
         except StoreError as e:
             return JSONResponse({"error": str(e)}, status_code=400)
         return _ev_dict(v)
@@ -1294,44 +1424,35 @@ def create_app(db: str | Path, rules_path: str | Path | None = None,
     @app.post("/api/reviews")
     async def review_submit(body: ReviewBatchIn):
         try:
-            chain, fp = _batch_target(body)
-            c = store.submit_reviews(body.answer_id, [e.model_dump() for e in body.entries], body.total,
-                                     body.reviewer or "?", fp, chain, rules, rules_sha)
+            with store.review_session(write=True):
+                chain, fp = _batch_target(body)
+                # 提交后本段可能从待定或抽检队列消失。按提交前的顺序取同一队列的后继。
+                ids = review_ids(body, chain, rules, rules_sha)
+                next_url = body.url(chain)
+                if body.answer_id in ids and len(ids) > 1:
+                    i = (ids.index(body.answer_id) + 1) % len(ids)
+                    next_url = body.url(chain, ids[i], page=i // REVIEW_PAGE_SIZE)
+                c = store.submit_reviews(body.answer_id, [e.model_dump() for e in body.entries], body.total,
+                                         body.reviewer or "?", fp, chain, rules, rules_sha)
         except StoreError as e:
             return JSONResponse({"error": str(e)}, status_code=400)
         _nav_cache.clear()
-        tab = body.tab if body.tab in TAB_LABELS else "undecided"
-        convs, _ = store.review_conversations(chain, rules, rules_sha, tab=tab, size=10 ** 6,
-                                              first_input=False)
-        ids = [x["answer_id"] for x in convs]
-        # 跳转跟随当前位置：从本段在队列中的位置向后取下一段（绕回、跳过自己），
-        # 不固定回到队首——从其他标签（如模型抽检）进来提交后不被带离
-        if body.answer_id in ids:
-            i = ids.index(body.answer_id)
-            rest = ids[i + 1:] + ids[:i]
-        else:
-            rest = ids
         return {**{k: c.get(k) for k in ("status", "reason", "score", "score_min", "score_max",
                                          "auto_score", "score_source")},
                 "detail": c.get("detail"),
-                "next": f"/review/{quote(rest[0], safe='/')}?tab={tab}" if rest else f"/review?tab={tab}"}
+                "next": next_url}
 
     @app.post("/api/review")
     async def review_compat(body: dict):
-        """单条改判（兼容旧入口）。"""
+        """单条入口沿用原来的返回格式，同样核对页面版本。"""
         try:
-            a = store.answer(body.get("answer_id", ""))
-            if a is None:
-                return JSONResponse({"error": "答案不存在"}, status_code=400)
-            cur = store.current_spec(a["qkey"])
-            fp = cur[0] if cur else a["judge_fp_at_run"]
-            status, reason = store.submit_review(body["answer_id"], body["item_id"], body["value"],
-                                                 body.get("reason", ""), body.get("reviewer") or "?",
-                                                 fp, default_chain, rules, rules_sha)
-        except (StoreError, KeyError) as e:
-            return JSONResponse({"error": str(e)}, status_code=400)
-        _nav_cache.clear()
-        return {"episode_status": status, "reason": reason}
+            batch = ReviewBatchIn.model_validate({**body, "entries": [body], "total": None})
+        except ValueError:
+            return JSONResponse({"error": "改判内容无效"}, status_code=400)
+        result = await review_submit(batch)
+        if isinstance(result, JSONResponse):
+            return result
+        return {"episode_status": result["status"], "reason": result["reason"] or ""}
 
     # ---------------- 保存管线与计分配置接口（doc/17 §5.1/§5.2，决定 11+16）
     _pipeline_lock = threading.Lock()

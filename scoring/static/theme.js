@@ -19,11 +19,17 @@
     });
   }
 
-  paint(read());
+  var dialog = document.getElementById('settings');
+  var saved = read();
+  paint(saved);
+  dialog.addEventListener('close', function () { paint(saved); });
+  dialog.addEventListener('settingsapply', function () {
+    saved = root.dataset.theme || 'system';
+    try { localStorage.setItem(KEY, saved); } catch (e) {}
+  });
   buttons.forEach(function (b) {
     b.addEventListener('click', function () {
       paint(b.dataset.themeOpt);
-      try { localStorage.setItem(KEY, b.dataset.themeOpt); } catch (e) { /* 隐私模式 */ }
     });
   });
 })();

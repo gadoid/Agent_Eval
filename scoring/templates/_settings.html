@@ -1,0 +1,93 @@
+{% set active_chain = chains|selectattr('chain_sha', 'equalto', chain_sha)|first|default({}) %}
+{% macro actions(key, label) %}
+  <span class="rv-setting-actions">
+    <button type="button" id="{{ key }}-view-btn" aria-label="查看{{ label }}详情">详情 ↗</button>
+    <button type="button" id="{{ key }}-name-btn" aria-label="重命名{{ label }}">重命名</button>
+  </span>
+{% endmacro %}
+<button type="button" class="rv-settings-trigger" id="settings-open" aria-haspopup="dialog" aria-controls="settings">
+  <span class="rv-settings-title">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+      <path d="M3 6h3m5 0h10M3 12h10m5 0h3M3 18h5m5 0h8"/><circle cx="8.5" cy="6" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="10.5" cy="18" r="2.5"/>
+    </svg>
+    评测设置{% if readonly %}<span class="rv-count" data-tone="notice">只读</span>{% endif %}
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="m6 3 5 5-5 5"/></svg>
+  </span>
+  <span class="rv-settings-summary">
+    <span>判定</span><b class="rv-chain-summary" title="{{ active_chain.name or '判定配置' }} · {{ chain_sha }}"><span id="chain-summary">{{ active_chain.name or '未命名' }}</span>· {{ chain_short[:4] }}</b>
+    <span>快照</span><b title="{{ snapshot or '' }}">{{ snapshot or '未导入' }}</b>
+    <span>规则</span><b title="{{ rules_sha }}">{{ pass_mark|f1 }} 分及格 · {{ rules_short[:4] }}</b>
+    {% if not readonly %}<span>评审人</span><b data-reviewer-label>未设置</b>{% endif %}
+  </span>
+</button>
+
+<dialog class="rv-settings" id="settings" aria-labelledby="settings-title"
+        data-active-rules="{{ active_rules_sha }}">
+  <header>
+    <h2 id="settings-title">评测设置</h2>
+    <button type="button" data-dismiss aria-label="关闭设置">×</button>
+  </header>
+  <div class="rv-settings-content">
+    <div class="rv-settings-group">
+      <h3>评测视角</h3>
+      <span id="settings-mode" role="status"></span>
+      <button type="button" id="settings-default">回到当前标准</button>
+    </div>
+    <p>切换查看已有结果，不会启动评测、重判或重算。</p>
+    <div class="rv-setting">
+      <label for="chain-select">判定配置</label>
+      <select class="rv-select" id="chain-select" data-chain="{{ chain_sha }}">
+        {% if not chain_registered %}<option selected value="{{ chain_sha }}" data-unregistered>启动配置 · {{ chain_short }}（未登记）</option>{% endif %}
+        {% for ch in chains %}
+        <option value="{{ ch.chain_sha }}" data-name="{{ ch.name or '' }}" {% if ch.chain_sha == chain_sha %}selected{% endif %}>{{ ch.name or '未命名' }} · {{ ch.chain_sha[:8] }}{% if ch.judge_models %} · {{ ch.judge_models|join('、') }}{% endif %}</option>
+        {% endfor %}
+      </select>
+      {{ actions('chain', '判定配置') }}
+    </div>
+    <div class="rv-setting">
+      <label for="snapshot-select">用例快照</label>
+      <select class="rv-select" id="snapshot-select" data-snapshot="{{ snapshot or '' }}" data-current="{{ current_snapshot or '' }}">
+        <option value="__current__" {% if not selected_snapshot %}selected{% endif %}>跟随当前快照{% if current_snapshot %} · {{ current_snapshot }}{% endif %}</option>
+        {% for s in snapshots %}
+        <option value="{{ s.evalset_version }}" data-name="{{ s.name or '' }}" {% if s.evalset_version == selected_snapshot %}selected{% endif %}>{{ s.name or s.evalset_version }} · {{ s.snapshot_sha[:8] }} · 只读</option>
+        {% endfor %}
+      </select>
+      {{ actions('snapshot', '快照') }}
+    </div>
+    <div class="rv-setting">
+      <label for="rules-select">计分规则</label>
+      <select class="rv-select" id="rules-select" data-rules="{{ rules_sha }}">
+        {% for r in rules_rows %}
+        <option value="{{ r.rules_sha }}" data-name="{{ r.name or '' }}" {% if r.rules_sha == rules_sha %}selected{% endif %}>{{ r.name or '规则' }} · {{ r.rules_sha[:8] }} · {{ r.rules.get('score', {}).get('pass_mark', 60)|float|f1 }} 分及格 · {{ '当前' if r.rules_sha == active_rules_sha else '只读' }}</option>
+        {% endfor %}
+      </select>
+      {{ actions('rules', '计分规则') }}
+    </div>
+    <div class="rv-settings-alert" id="settings-warning" hidden></div>
+    <details id="judge-help">
+      <summary>如何修改评测标准和权重？</summary>
+      <p>修改用例后构建并导入评测集，用 <code>snapshot use &lt;版本&gt;</code> 切换全局快照。固定的快照仅供回看。</p>
+      <p>修改判定配置后运行 <code>python -m scoring rejudge</code>。修改计分规则后运行 <code>python -m scoring rescore</code>。</p>
+      <p>条目权重可在用例详情中编辑。重命名会立即更新库中的显示名称，不会改变分数。</p>
+    </details>
+    <div class="rv-settings-group rv-personal"><h3>个人偏好</h3><span>仅保存在此浏览器</span></div>
+    {% if not readonly %}
+    <div class="rv-setting">
+      <label for="reviewer">评审人</label>
+      <input type="text" class="rv-input" id="reviewer" autocomplete="off" placeholder="提交人工评分时记录的姓名">
+    </div>
+    {% endif %}
+    <div class="rv-setting">
+      <span>外观</span>
+      <div class="rv-theme" role="group" aria-label="配色方案" data-theme-toggle>
+        <button type="button" data-theme-opt="light" aria-pressed="false">浅色</button>
+        <button type="button" data-theme-opt="dark" aria-pressed="false">深色</button>
+        <button type="button" data-theme-opt="system" aria-pressed="true">跟随系统</button>
+      </div>
+    </div>
+  </div>
+  <footer>
+    <button type="button" class="rv-btn" data-dismiss>取消</button>
+    <button type="button" class="rv-btn rv-btn--primary" id="settings-apply">应用设置</button>
+  </footer>
+</dialog>

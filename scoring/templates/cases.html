@@ -6,7 +6,7 @@
   <div class="rv-page-head"><h1>用例管理</h1>
     <a class="rv-btn rv-btn--primary" href="/case/new" style="height:32px">＋ 新建用例</a>
     <span class="rv-meta"><span>共 {{ total }} 个用例{% if pages > 1 %} · 第 {{ page + 1 }}/{{ pages }} 页{% endif %}</span>
-      <span>统计跨全部被测配置；按配置的分数在 <a href="/configs">配置管理</a></span>
+      <span>统计跨全部被测配置；按配置的分数在 <a href="/configs{{ chain_suffix }}">被测配置</a></span>
       <span>评测库 {{ db_path }}</span></span>
   </div>
 
@@ -25,7 +25,7 @@
       <div class="rv-total-formula">Σ(维度权重 × 维度分) / Σ权重 · 竖线 = 及格 {{ pass_mark }}</div>
     </section>
     <div class="rv-stats" style="margin:0;align-content:start">
-      <div class="rv-stat"><div class="rv-stat-label">结论待定对话</div><div class="rv-stat-value">{{ nav_count }}</div><div class="rv-stat-note"><a href="/review?tab=undecided">去复核 →</a></div></div>
+      <div class="rv-stat"><div class="rv-stat-label">结论待定对话</div><div class="rv-stat-value">{{ nav_count }}</div><div class="rv-stat-note"><a href="/review?tab=undecided&amp;{{ chain_query }}">去复核 →</a></div></div>
       <div class="rv-stat"><div class="rv-stat-label">待重判</div><div class="rv-stat-value">{{ pending_rejudge }}</div>
         <div class="rv-stat-note">{% if pending_rejudge %}<span class="rv-cmd">python -m scoring rejudge<button type="button">复制</button></span>{% else %}无{% endif %}</div></div>
       <div class="rv-stat"><div class="rv-stat-label">用例体检</div><div class="rv-stat-value">{{ table | selectattr('flags') | list | length }}</div><div class="rv-stat-note">变体泄露 / 采样无效 / 注入 found&gt;1 / 前提不成立 / forced 前提偏低</div></div>
@@ -58,7 +58,7 @@
       <th class="rv-num" title="同一配置多次 trial 结论一致的比例">稳定性</th><th class="rv-num" title="种子与非诱导变体结论一致的比例">题组一致</th><th>体检</th></tr></thead>
     <tbody>
     {% for t in table %}
-    <tr><th scope="row" class="rv-sticky-col"><a href="/case/{{ t.case_id }}">{{ t.title or t.case_id }}</a>
+    <tr><th scope="row" class="rv-sticky-col"><a href="/case/{{ t.case_id }}{{ chain_suffix }}">{{ t.title or t.case_id }}</a>
       {% if t.title %}<span class="rv-case-id-sub">{{ t.case_id }}</span>{% endif %}</th>
       <td>{{ t.dim or '?' }}</td><td>{{ t.topic or '—' }}</td>
       <td class="rv-num">{{ t.variants }}</td><td class="rv-num">{{ t.convs }}</td>
@@ -73,7 +73,7 @@
     </tbody>
   </table>
   </div>
-  {{ m.pager(page, pages, '/?dim=' + (f_dim or '') + '&topic=' + (f_topic or '') + '&granularity=' + (f_granularity or '') + '&tag=' + (f_tag or '') + '&sort=' + sort + '&flag_only=' + (flag_only or '') + '&') }}
+  {{ m.pager(page, pages, pager_base) }}
 </main>
 {% endblock %}
 {% block scripts %}

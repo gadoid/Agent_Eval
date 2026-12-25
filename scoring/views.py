@@ -1053,21 +1053,22 @@ def shapley_cells(rows: list[dict], factors: list[str], rules: Rules,
     return cells, shared
 
 
-def judge_agreement(store, chain_sha: str, rules: Rules) -> list[dict]:
+def judge_agreement(store, chain_sha: str, rules: Rules, snapshot: str | None = None) -> list[dict]:
     """判定质量主表（§5.6）：算子 × 条目类型的人工复核数、平均分差、分差 ≤ 10 占比、
     分歧数。机器分 = 显式分 ?? map[结论词]，人工分同；只看有效改判（sha 匹配）。"""
     m = rules.score.map
     from .items import SCALES
-    sql = """SELECT v.answer_id, v.item_id, v.kind, v.value AS machine_value, v.score AS machine_score,
+    source, args = store.question_source(snapshot)
+    sql = f"""SELECT v.answer_id, v.item_id, v.kind, v.value AS machine_value, v.score AS machine_score,
              v.source, v.operator, r.value AS review_value, r.score AS review_score, r.review_id
              FROM verdicts v
              JOIN answers a ON a.answer_id = v.answer_id
-             JOIN questions q ON q.qkey = a.qkey AND q.current_standard_fp = v.standard_fp
+             JOIN {source} q ON q.qkey = a.qkey AND q.current_standard_fp = v.standard_fp
              JOIN reviews r ON r.answer_id = v.answer_id AND r.item_id = v.item_id
                 AND r.answer_sha = v.answer_sha AND r.item_sha = v.item_sha
              WHERE v.chain_sha = ?"""
     best: dict[tuple, dict] = {}
-    for row in store.conn.execute(sql, (chain_sha,)):
+    for row in store.conn.execute(sql, (*args, chain_sha)):
         d = dict(row)
         if d["review_value"] not in SCALES.get(d["kind"], ()):
             continue
